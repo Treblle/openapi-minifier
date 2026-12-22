@@ -1,6 +1,29 @@
+import {
+  compactDescription,
+  minimalResponseDescription,
+} from './description.js';
+import { extractCommonComponents } from './extract.js';
+import {
+  filterSpec,
+  isFilterActive,
+  type OperationFilter,
+} from './operations.js';
 import { parseOpenAPI, serializeOpenAPI } from './parser.js';
-import { countNestedKey, deepClone, isObject } from './utils.js';
-import type { MinificationOptions, MinificationResult } from './types.js';
+import { removeUnusedComponents } from './refs.js';
+import type {
+  MinificationOptions,
+  MinificationResult,
+  OpenAPISpec,
+  RemovedElements,
+} from './types.js';
+import { isObject } from './utils.js';
+import {
+  HTTP_METHODS,
+  traverse,
+  type NodeKind,
+  type Obj,
+  type VisitContext,
+} from './walker.js';
 
 export interface MinifyResult {
   minifiedContent: string;
@@ -8,86 +31,29 @@ export interface MinifyResult {
 }
 
 export async function minifyOpenAPI(
-  content: string, 
-  inputFormat: 'json' | 'yaml', 
+  content: string,
+  inputFormat: 'json' | 'yaml',
   options: MinificationOptions,
-  outputFormat?: 'json' | 'yaml'
+  outputFormat?: 'json' | 'yaml',
+  filter?: OperationFilter
 ): Promise<MinifyResult> {
-  
-  // Parse the OpenAPI specification
-  const originalSpec = parseOpenAPI(content, inputFormat);
-  const spec = deepClone(originalSpec);
-  
-  // Track removed elements
-  const removedElements = {
-    examples: 0,
-    descriptions: 0,
-    summaries: 0,
-    tags: 0,
-    deprecatedPaths: 0,
-    extractedResponses: 0,
-    extractedSchemas: 0,
-  };
-  
-  // Count original elements
-  const originalCounts = {
-    examples: countNestedKey(originalSpec, 'examples'),
-    descriptions: countNestedKey(originalSpec, 'description'),
-    summaries: countNestedKey(originalSpec, 'summary'),
-    tags: countNestedKey(originalSpec, 'tags'),
-  };
-  
-  // Remove deprecated paths before other minifications
-  if (options.removeDeprecated) {
-    removedElements.deprecatedPaths = removeDeprecatedPaths(spec);
+  let spec = parseOpenAPI(content, inputFormat);
+  let operations: MinificationResult['operations'];
+  if (filter !== undefined && isFilterActive(filter)) {
+    const filtered = filterSpec(spec, filter);
+    spec = filtered.spec;
+    operations = { total: filtered.total, kept: filtered.kept };
   }
-  
-  // Extract common responses before other minifications
-  if (options.extractCommonResponses) {
-    removedElements.extractedResponses = extractCommonResponses(spec);
-  }
-  
-  // Extract common schemas before other minifications
-  if (options.extractCommonSchemas) {
-    removedElements.extractedSchemas = extractCommonSchemas(spec);
-  }
-  
-  // Apply minification rules
-  minifyObject(spec, options, removedElements);
-  
-  // Remove unused components (for max and balanced presets, or when deprecated paths were removed)
-  if (options.preset === 'max' || options.preset === 'balanced' || removedElements.deprecatedPaths > 0) {
-    removeUnusedComponents(spec);
-  }
-  
-  // Ensure we keep essential OpenAPI structure
-  if (!spec.openapi) spec.openapi = originalSpec.openapi;
-  if (!spec.info) spec.info = originalSpec.info;
-  if (!spec.paths) spec.paths = originalSpec.paths;
-  
-  // Calculate final counts
-  const finalCounts = {
-    examples: countNestedKey(spec, 'examples'),
-    descriptions: countNestedKey(spec, 'description'),
-    summaries: countNestedKey(spec, 'summary'),
-    tags: countNestedKey(spec, 'tags'),
-  };
-  
-  // Calculate actual removals
-  removedElements.examples = originalCounts.examples - finalCounts.examples;
-  removedElements.descriptions = originalCounts.descriptions - finalCounts.descriptions;
-  removedElements.summaries = originalCounts.summaries - finalCounts.summaries;
-  removedElements.tags = originalCounts.tags - finalCounts.tags;
-  
-  // Serialize the minified specification
-  const finalFormat = outputFormat || inputFormat;
-  const minifiedContent = serializeOpenAPI(spec, finalFormat);
-  
-  // Calculate size statistics
+  const removedElements = minifySpec(spec, options);
+  const minifiedContent = serializeOpenAPI(spec, outputFormat || inputFormat);
+
   const originalSize = Buffer.byteLength(content, 'utf-8');
   const minifiedSize = Buffer.byteLength(minifiedContent, 'utf-8');
-  const reductionPercentage = ((originalSize - minifiedSize) / originalSize) * 100;
-  
+  const reductionPercentage =
+    originalSize === 0
+      ? 0
+      : ((originalSize - minifiedSize) / originalSize) * 100;
+
   return {
     minifiedContent,
     stats: {
@@ -95,953 +61,433 @@ export async function minifyOpenAPI(
       minifiedSize,
       reductionPercentage,
       removedElements,
+      ...(operations ? { operations } : {}),
     },
   };
 }
 
-function minifyDescriptionText(description: string): string {
-  let result = description;
-  let prevResult;
-  
-  // Iterate until no more changes occur (max 10 iterations as safety)
-  let iterations = 0;
-  do {
-    prevResult = result;
-    result = result
-      // Remove HTML tags
-      .replace(/<[^>]*>/g, '')
-      // Remove markdown formatting
-      .replace(/\*\*([^*]+)\*\*/g, '$1') // bold
-      .replace(/\*([^*]+)\*/g, '$1')     // italic
-      .replace(/`([^`]+)`/g, '$1')       // inline code
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // links [text](url) -> text
-      .replace(/^#+\s*/gm, '')          // headers
-      .replace(/^[-*]\s*/gm, '')        // list items
-      .replace(/^\d+\.\s*/gm, '');      // numbered lists
-    iterations++;
-  } while (result !== prevResult && iterations < 10);
-  
-  // Normalize whitespace after sanitization is complete
-  return result
-    .replace(/\s+/g, ' ')             // multiple spaces/tabs/newlines to single space
-    .replace(/\n\s*\n/g, ' ')         // multiple newlines to single space
-    .trim();                          // remove leading/trailing whitespace
-}
-
-function removeDeprecatedPaths(spec: any): number {
-  if (!spec.paths || typeof spec.paths !== 'object') {
-    return 0;
-  }
-  
-  let removedCount = 0;
-  const pathsToRemove: string[] = [];
-  
-  // Find deprecated paths
-  for (const [pathName, pathItem] of Object.entries(spec.paths)) {
-    if (isObject(pathItem)) {
-      // Check if the path item itself is deprecated
-      if (pathItem.deprecated === true) {
-        pathsToRemove.push(pathName);
-        removedCount++;
-        continue;
-      }
-      
-      // Check if all operations in the path are deprecated
-      const operations = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace'];
-      const pathOperations = operations.filter(op => op in pathItem);
-      
-      if (pathOperations.length > 0) {
-        const allOperationsDeprecated = pathOperations.every(op => {
-          const operation = pathItem[op];
-          return isObject(operation) && operation.deprecated === true;
-        });
-        
-        if (allOperationsDeprecated) {
-          pathsToRemove.push(pathName);
-          removedCount++;
-        } else {
-          // Remove individual deprecated operations
-          for (const op of pathOperations) {
-            const operation = pathItem[op];
-            if (isObject(operation) && operation.deprecated === true) {
-              delete pathItem[op];
-            }
-          }
-          
-          // If no operations remain, remove the entire path
-          const remainingOps = operations.filter(op => op in pathItem);
-          if (remainingOps.length === 0) {
-            pathsToRemove.push(pathName);
-            removedCount++;
-          }
-        }
-      }
-    }
-  }
-  
-  // Remove deprecated paths
-  for (const pathName of pathsToRemove) {
-    delete spec.paths[pathName];
-  }
-  
-  return removedCount;
-}
-
-function minifyObject(
-  obj: unknown, 
-  options: MinificationOptions, 
-  removedElements: { examples: number; descriptions: number; summaries: number; tags: number; deprecatedPaths: number; extractedResponses: number; extractedSchemas: number },
-  path: string[] = []
-): void {
-  if (!isObject(obj)) return;
-  
-  const keys = Object.keys(obj);
-  
-  // Skip essential root level fields
-  if (path.length === 0) {
-    const protectedFields = ['openapi', 'info', 'paths'];
-    if (keys.some(key => protectedFields.includes(key))) {
-      // Process each key individually but don't remove protected ones
-      for (const key of keys) {
-        if (protectedFields.includes(key)) {
-          const currentPath = [...path, key];
-          const value = obj[key];
-          if (isObject(value) || Array.isArray(value)) {
-            minifyObject(value, options, removedElements, currentPath);
-          }
-        } else {
-          // Process non-protected fields normally
-          const currentPath = [...path, key];
-          const value = obj[key];
-          processField(obj, key, value, options, removedElements, currentPath);
-        }
-      }
-      return;
-    }
-  }
-  
-  for (const key of keys) {
-    const currentPath = [...path, key];
-    const value = obj[key];
-    processField(obj, key, value, options, removedElements, currentPath);
-  }
-}
-
-function processField(
-  obj: Record<string, unknown>,
-  key: string,
-  value: unknown,
-  options: MinificationOptions,
-  removedElements: { examples: number; descriptions: number; summaries: number; tags: number; deprecatedPaths: number; extractedResponses: number; extractedSchemas: number },
-  currentPath: string[]
-): void {
-  // Remove examples if not keeping them
-  if (key === 'examples' && !options.keepExamples) {
-    delete obj[key];
-    return;
-  }
-  
-  // Handle descriptions based on options
-  if (key === 'description' && typeof value === 'string') {
-    // Never remove required description fields in OpenAPI spec
-    const isRequiredDescription = isRequiredDescriptionField(currentPath);
-    
-    if (options.keepDescriptions === 'none' && !isRequiredDescription) {
-      delete obj[key];
-      return;
-    } else if (options.keepDescriptions === 'schema-only' && !isRequiredDescription) {
-      // Keep descriptions only in schema definitions and component schemas
-      const isInSchema = currentPath.some(segment => 
-        segment === 'schemas' || 
-        segment === 'properties' ||
-        (segment === 'components' && currentPath.includes('schemas'))
-      );
-      
-      if (!isInSchema) {
-        delete obj[key];
-        return;
-      }
-    }
-    
-    // Minify the description content regardless of keeping strategy
-    obj[key] = minifyDescriptionText(value);
-  }
-  
-  // Remove summaries if not keeping them (but preserve if required)
-  if (key === 'summary' && !options.keepSummaries) {
-    // Check if this is in a context where summary might be required
-    const isRequiredSummary = isRequiredSummaryField(currentPath);
-    if (!isRequiredSummary) {
-      delete obj[key];
-      return;
-    }
-  }
-  
-  // Handle tags - remove descriptions but keep the tag array structure
-  if (key === 'tags' && !options.keepTags && Array.isArray(value)) {
-    // If it's the global tags array, remove descriptions
-    if (currentPath.length === 1) {
-      const cleanedTags = value.map(tag => {
-        if (isObject(tag) && 'name' in tag) {
-          return { name: tag.name };
-        }
-        return tag;
-      });
-      obj[key] = cleanedTags;
-    }
-    // For operation tags (array of strings), keep as is
-  }
-  
-  // Clean up info section - keep essential fields only
-  if (currentPath[0] === 'info' && isObject(value)) {
-    cleanInfoSection(obj as Record<string, unknown>, options);
-  }
-  
-  // Clean up servers - remove or minify descriptions
-  if (key === 'servers' && Array.isArray(value)) {
-    const cleanedServers = value.map(server => {
-      if (isObject(server)) {
-        const cleaned = { ...server };
-        if (!options.keepDescriptions || options.keepDescriptions === 'none') {
-          delete cleaned.description;
-        } else if (typeof cleaned.description === 'string') {
-          cleaned.description = minifyDescriptionText(cleaned.description);
-        }
-        return cleaned;
-      }
-      return server;
-    });
-    obj[key] = cleanedServers;
-  }
-  
-  // Remove verbose error responses - keep essential ones only
-  if (key === 'responses' && isObject(value)) {
-    cleanResponses(value, options);
-  }
-  
-  // Remove parameter examples
-  if (key === 'parameters' && Array.isArray(value)) {
-    const cleanedParams = value.map(param => {
-      if (isObject(param)) {
-        const cleaned = { ...param };
-        if (!options.keepExamples) {
-          delete cleaned.examples;
-          delete cleaned.example;
-        }
-        return cleaned;
-      }
-      return param;
-    });
-    obj[key] = cleanedParams;
-  }
-  
-  // Clean up schema properties if we're in a schema
-  if (isInSchema(currentPath)) {
-    cleanSchemaProperties(obj, key, value, options);
-  }
-  
-  // Recursively minify nested objects and arrays
-  if (isObject(value)) {
-    minifyObject(value, options, removedElements, currentPath);
-  } else if (Array.isArray(value)) {
-    value.forEach((item, index) => {
-      minifyObject(item, options, removedElements, [...currentPath, index.toString()]);
-    });
-  }
-}
-
-function cleanInfoSection(obj: Record<string, unknown>, options: MinificationOptions): void {
-  const essentialFields = ['title', 'version'];
-  const optionalFields = ['description', 'contact', 'license', 'termsOfService'];
-  
-  // Always keep essential fields
-  const cleaned: Record<string, unknown> = {};
-  for (const field of essentialFields) {
-    if (field in obj) {
-      cleaned[field] = obj[field];
-    }
-  }
-  
-  // Handle optional fields based on options
-  for (const field of optionalFields) {
-    if (field in obj) {
-      if (field === 'description') {
-        if (options.keepDescriptions === 'none') {
-          continue; // Skip description
-        } else if (typeof obj[field] === 'string') {
-          // Minify the description text
-          cleaned[field] = minifyDescriptionText(obj[field] as string);
-        } else {
-          cleaned[field] = obj[field];
-        }
-      } else if (field === 'contact' || field === 'license') {
-        // Keep contact and license but clean them
-        if (isObject(obj[field])) {
-          if (field === 'contact') {
-            const contact = obj[field] as Record<string, unknown>;
-            const cleanedContact: Record<string, unknown> = {};
-            if ('name' in contact) cleanedContact.name = contact.name;
-            if ('url' in contact) cleanedContact.url = contact.url;
-            if ('email' in contact) cleanedContact.email = contact.email;
-            cleaned[field] = cleanedContact;
-          } else if (field === 'license') {
-            const license = obj[field] as Record<string, unknown>;
-            const cleanedLicense: Record<string, unknown> = {};
-            if ('name' in license) cleanedLicense.name = license.name;
-            if ('url' in license) cleanedLicense.url = license.url;
-            cleaned[field] = cleanedLicense;
-          }
-        }
-      } else {
-        cleaned[field] = obj[field];
-      }
-    }
-  }
-  
-  // Replace the info object
-  Object.keys(obj).forEach(key => delete obj[key]);
-  Object.assign(obj, cleaned);
-}
-
-function cleanResponses(responses: Record<string, unknown>, options: MinificationOptions): void {
-  for (const [statusCode, response] of Object.entries(responses)) {
-    if (isObject(response)) {
-      const cleaned: Record<string, unknown> = { ...response };
-      
-      // Description is required in OpenAPI responses - keep original or provide minimal one
-      if (!cleaned.description) {
-        cleaned.description = getMinimalResponseDescription(statusCode);
-      } else if (options.keepDescriptions === 'none') {
-        // Replace with minimal description but don't remove it completely
-        cleaned.description = getMinimalResponseDescription(statusCode);
-      } else if (typeof cleaned.description === 'string') {
-        // Minify existing description text
-        cleaned.description = minifyDescriptionText(cleaned.description);
-      }
-      
-      if (!options.keepExamples) {
-        if (isObject(cleaned.content)) {
-          for (const [, mediaTypeObj] of Object.entries(cleaned.content)) {
-            if (isObject(mediaTypeObj)) {
-              delete (mediaTypeObj as Record<string, unknown>).examples;
-              delete (mediaTypeObj as Record<string, unknown>).example;
-            }
-          }
-        }
-      }
-      responses[statusCode] = cleaned;
-    }
-  }
-}
-
-function getMinimalResponseDescription(statusCode: string): string {
-  const descriptions: Record<string, string> = {
-    '200': 'Success',
-    '201': 'Created', 
-    '204': 'No Content',
-    '400': 'Bad Request',
-    '401': 'Unauthorized',
-    '403': 'Forbidden',
-    '404': 'Not Found',
-    '412': 'Precondition Failed',
-    '429': 'Too Many Requests',
-    '500': 'Internal Server Error',
-    '503': 'Service Unavailable',
-    '504': 'Gateway Timeout',
-  };
-  return descriptions[statusCode] || 'Response';
-}
-
-function isRequiredDescriptionField(path: string[]): boolean {
-  // Description is required in these OpenAPI contexts:
-  // - responses (all response objects must have description)
-  // - info object (description is optional but commonly expected)
-  // - tag objects (description is required)
-  // - parameter objects (description is optional but recommended)
-  
-  // Check if we're in a response object
-  if (path.includes('responses') && path[path.length - 1] === 'description') {
-    return true;
-  }
-  
-  // Check if we're in a tag object
-  if (path.includes('tags') && path[path.length - 1] === 'description') {
-    return true;
-  }
-  
-  return false;
-}
-
-function isRequiredSummaryField(_path: string[]): boolean {
-  // Summary is generally not required in OpenAPI, but some tools expect it
-  // For now, we'll be conservative and not mark any as required
-  // Operation summaries are recommended but not required
-  return false;
-}
-
-function isInSchema(path: string[]): boolean {
-  return path.includes('schemas') || 
-         path.includes('properties') || 
-         path.some(segment => segment === 'schema') ||
-         (path.includes('components') && path.includes('schemas'));
-}
-
-function cleanSchemaProperties(
-  obj: Record<string, unknown>, 
-  key: string, 
-  value: unknown, 
+/**
+ * Minifies a parsed OpenAPI document in place and reports what was removed.
+ */
+export function minifySpec(
+  spec: OpenAPISpec,
   options: MinificationOptions
-): void {
-  // Remove validation constraints and formatting hints
-  const schemaPropertiesToRemove = [
-    'format',      // email, date-time, etc.
-    'pattern',     // regex patterns
-    'minLength',   // string constraints
-    'maxLength',
-    'minimum',     // number constraints  
-    'maximum',
-    'multipleOf',
-    'exclusiveMinimum',
-    'exclusiveMaximum',
-    'minItems',    // array constraints
-    'maxItems',
-    'uniqueItems',
-    'minProperties', // object constraints
-    'maxProperties',
-    'additionalProperties', // unless it's a boolean true
-    'title',       // schema titles
-    'default',     // default values
-    'readOnly',    // API metadata
-    'writeOnly',
-    'deprecated',
-    'nullable',    // can be inferred from type
-  ];
-  
-  // For max preset, be more aggressive
-  if (options.preset === 'max') {
-    if (schemaPropertiesToRemove.includes(key)) {
-      delete obj[key];
-      return;
-    }
-    
-    // Special handling for additionalProperties
-    if (key === 'additionalProperties' && value !== true) {
-      delete obj[key];
-      return;
-    }
+): RemovedElements {
+  const removed: RemovedElements = {
+    examples: 0,
+    descriptions: 0,
+    summaries: 0,
+    tags: 0,
+    extensions: 0,
+    deprecatedPaths: 0,
+    deprecatedOperations: 0,
+    extractedResponses: 0,
+    extractedSchemas: 0,
+    extractedParameters: 0,
+    unusedComponents: 0,
+  };
+
+  // `min` (and no preset) only applies what the options ask for explicitly.
+  const cleanup = options.preset === 'max' || options.preset === 'balanced';
+
+  if (options.removeDeprecated) {
+    removeDeprecated(spec, removed);
   }
-  
-  // For balanced preset, keep some essential ones
-  if (options.preset === 'balanced') {
-    const balancedRemovalList = [
-      'format',
-      'pattern', 
-      'title',
-      'default',
-      'readOnly',
-      'writeOnly',
-      'deprecated',
-      'nullable',
-    ];
-    
-    if (balancedRemovalList.includes(key)) {
-      delete obj[key];
-      return;
+
+  const minifier = new Minifier(options, removed, cleanup);
+  minifier.minifyRoot(spec);
+  traverse(spec, minifier.visit);
+
+  // Extraction runs on the minified document so that objects which differed
+  // only in removed fields are merged.
+  const extracted = extractCommonComponents(spec, {
+    schemas: options.extractCommonSchemas,
+    parameters: options.extractCommonParameters === true,
+    responses: options.extractCommonResponses,
+  });
+  removed.extractedSchemas = extracted.schemas;
+  removed.extractedParameters = extracted.parameters;
+  removed.extractedResponses = extracted.responses;
+
+  if (
+    cleanup ||
+    removed.deprecatedPaths > 0 ||
+    removed.deprecatedOperations > 0
+  ) {
+    removed.unusedComponents = removeUnusedComponents(spec);
+  }
+
+  return removed;
+}
+
+function removeDeprecated(spec: Obj, removed: RemovedElements): void {
+  const paths = spec.paths;
+  if (!isObject(paths)) return;
+
+  for (const pathName of Object.keys(paths)) {
+    const pathItem = paths[pathName];
+    if (!isObject(pathItem)) continue;
+
+    if (pathItem.deprecated === true) {
+      delete paths[pathName];
+      removed.deprecatedPaths++;
+      continue;
+    }
+
+    let remaining = 0;
+    let deleted = 0;
+    for (const method of HTTP_METHODS) {
+      const operation = pathItem[method];
+      if (operation === undefined) continue;
+      if (isObject(operation) && operation.deprecated === true) {
+        delete pathItem[method];
+        deleted++;
+      } else {
+        remaining++;
+      }
+    }
+
+    removed.deprecatedOperations += deleted;
+    if (deleted > 0 && remaining === 0) {
+      delete paths[pathName];
+      removed.deprecatedPaths++;
     }
   }
 }
 
-function removeUnusedComponents(spec: any): void {
-  if (!spec.components || !spec.components.schemas) {
-    return;
+// Validation constraints and annotations that say little about how to call
+// the API. `nullable` and schema-valued `additionalProperties` are part of
+// the data shape and are never removed.
+const BALANCED_SCHEMA_KEYWORDS = [
+  'format',
+  'pattern',
+  'title',
+  'default',
+  'readOnly',
+  'writeOnly',
+  'deprecated',
+];
+const MAX_SCHEMA_KEYWORDS = [
+  ...BALANCED_SCHEMA_KEYWORDS,
+  'minLength',
+  'maxLength',
+  'minimum',
+  'maximum',
+  'multipleOf',
+  'exclusiveMinimum',
+  'exclusiveMaximum',
+  'minItems',
+  'maxItems',
+  'uniqueItems',
+  'minProperties',
+  'maxProperties',
+];
+
+// Schema keywords that mean the same absent as when set to false.
+const SCHEMA_FALSE_DEFAULTS = [
+  'deprecated',
+  'readOnly',
+  'writeOnly',
+  'nullable',
+  'uniqueItems',
+];
+
+class Minifier {
+  private readonly schemaKeywords: readonly string[];
+
+  constructor(
+    private readonly options: MinificationOptions,
+    private readonly removed: RemovedElements,
+    /** Apply lossless cleanups: spec defaults and empty containers. */
+    private readonly cleanup: boolean
+  ) {
+    this.schemaKeywords =
+      options.preset === 'max'
+        ? MAX_SCHEMA_KEYWORDS
+        : options.preset === 'balanced'
+          ? BALANCED_SCHEMA_KEYWORDS
+          : [];
   }
-  
-  // Find all $ref references in the spec (excluding components section)
-  const referencedSchemas = new Set<string>();
-  
-  function findReferences(obj: any, currentPath: string[] = []): void {
-    if (!obj || typeof obj !== 'object') return;
-    
-    // Skip the components section when looking for references
-    if (currentPath[0] === 'components') return;
-    
-    if (Array.isArray(obj)) {
-      obj.forEach((item, index) => {
-        findReferences(item, [...currentPath, index.toString()]);
-      });
-    } else {
-      for (const [key, value] of Object.entries(obj)) {
-        if (key === '$ref' && typeof value === 'string') {
-          // Extract schema name from $ref like "#/components/schemas/SchemaName"
-          const match = value.match(/#\/components\/schemas\/(.+)$/);
-          if (match) {
-            referencedSchemas.add(match[1]);
-          }
-        } else {
-          findReferences(value, [...currentPath, key]);
-        }
-      }
+
+  /** Handles the parts of the document root that the traversal does not visit. */
+  minifyRoot(spec: Obj): void {
+    this.stripExtensions(spec);
+
+    if (isObject(spec.info)) {
+      const info = spec.info;
+      this.dropDescription(info);
+      this.dropSummary(info);
+      this.stripExtensions(info);
+      if (isObject(info.contact)) this.stripExtensions(info.contact);
+      if (isObject(info.license)) this.stripExtensions(info.license);
+    }
+
+    if (Array.isArray(spec.tags)) {
+      spec.tags = spec.tags.map((tag) => this.minifyTag(tag));
+      if (this.cleanup && (spec.tags as unknown[]).length === 0)
+        delete spec.tags;
+    }
+
+    this.minifyExternalDocs(spec);
+    if (
+      this.cleanup &&
+      Array.isArray(spec.servers) &&
+      spec.servers.length === 0
+    )
+      delete spec.servers;
+
+    for (const key of ['paths', 'webhooks', 'components']) {
+      if (isObject(spec[key])) this.stripExtensions(spec[key] as Obj);
+    }
+
+    const components = spec.components;
+    if (
+      isObject(components) &&
+      !this.options.keepExamples &&
+      'examples' in components
+    ) {
+      delete components.examples;
+      this.removed.examples++;
     }
   }
-  
-  // Find all references starting from paths and other top-level sections
-  findReferences({ 
-    paths: spec.paths,
-    ...(spec.webhooks && { webhooks: spec.webhooks }),
-    ...(spec.callbacks && { callbacks: spec.callbacks })
-  });
-  
-  // Also include schemas referenced by other schemas (transitive dependencies)
-  function findTransitiveReferences(schemaName: string, visited = new Set<string>()): void {
-    if (visited.has(schemaName)) return;
-    visited.add(schemaName);
-    
-    const schema = spec.components.schemas[schemaName];
-    if (schema) {
-      // Find references within this schema and add them to referencedSchemas
-      const tempRefs = new Set<string>();
-      
-      function findRefsInSchema(obj: any): void {
-        if (!obj || typeof obj !== 'object') return;
-        
-        if (Array.isArray(obj)) {
-          obj.forEach(item => findRefsInSchema(item));
-        } else {
-          for (const [key, value] of Object.entries(obj)) {
-            if (key === '$ref' && typeof value === 'string') {
-              const match = value.match(/#\/components\/schemas\/(.+)$/);
-              if (match) {
-                tempRefs.add(match[1]);
-                referencedSchemas.add(match[1]); // Add to main set
-              }
-            } else {
-              findRefsInSchema(value);
+
+  readonly visit = (kind: NodeKind, node: Obj, ctx: VisitContext): void => {
+    switch (kind) {
+      case 'reference':
+        // Reference Objects may only carry summary/description overrides.
+        this.dropDescription(node);
+        this.dropSummary(node);
+        return;
+
+      case 'schema':
+        this.minifySchema(node);
+        break;
+
+      case 'parameter':
+      case 'header':
+        this.dropDescription(node);
+        this.dropExamples(node);
+        if (this.cleanup) this.dropParameterDefaults(node, kind);
+        break;
+
+      case 'operation':
+        this.minifyOperation(node);
+        break;
+
+      case 'response': {
+        const statusCode =
+          ctx.parentKind === 'operation' ? String(ctx.key) : undefined;
+        this.minifyResponseDescription(node, statusCode);
+        break;
+      }
+
+      case 'mediaType':
+        this.dropExamples(node);
+        if (this.options.removeEncoding) delete node.encoding;
+        break;
+
+      case 'requestBody':
+        this.dropDescription(node);
+        if (this.cleanup && node.required === false) delete node.required;
+        break;
+
+      case 'pathItem':
+        this.dropDescription(node);
+        this.dropSummary(node);
+        if (this.cleanup) this.dropEmptyArrays(node, ['parameters', 'servers']);
+        break;
+
+      case 'server':
+        this.dropDescription(node);
+        if (isObject(node.variables)) {
+          for (const variable of Object.values(node.variables)) {
+            if (isObject(variable)) {
+              this.dropDescription(variable);
+              this.stripExtensions(variable);
             }
           }
         }
+        break;
+
+      case 'link':
+      case 'securityScheme':
+        this.dropDescription(node);
+        break;
+
+      case 'callback':
+      case 'encoding':
+        break;
+    }
+
+    this.stripExtensions(node);
+  };
+
+  private minifyOperation(operation: Obj): void {
+    this.dropDescription(operation);
+    this.dropSummary(operation);
+    this.minifyExternalDocs(operation);
+
+    if (isObject(operation.responses)) {
+      this.stripExtensions(operation.responses);
+      if (this.options.removeErrorResponses)
+        dropErrorResponses(operation.responses);
+    }
+
+    if (this.cleanup) {
+      if (operation.deprecated === false) delete operation.deprecated;
+      this.dropEmptyArrays(operation, ['parameters', 'tags', 'servers']);
+    }
+  }
+
+  private minifySchema(schema: Obj): void {
+    const mode = this.options.keepDescriptions;
+    if (mode === 'none') {
+      this.dropDescription(schema);
+    } else if (
+      mode === 'schema-only' &&
+      typeof schema.description === 'string'
+    ) {
+      schema.description = compactDescription(schema.description);
+    }
+    if (this.cleanup && schema.description === '') delete schema.description;
+
+    this.dropExamples(schema);
+    this.minifyExternalDocs(schema);
+
+    for (const keyword of this.schemaKeywords) {
+      delete schema[keyword];
+    }
+
+    if (
+      this.options.preset === 'max' &&
+      typeof schema.additionalProperties === 'boolean'
+    ) {
+      delete schema.additionalProperties;
+    }
+
+    if (this.cleanup) {
+      for (const keyword of SCHEMA_FALSE_DEFAULTS) {
+        if (schema[keyword] === false) delete schema[keyword];
       }
-      
-      findRefsInSchema(schema);
-      
-      // Recursively find references in newly found schemas
-      for (const newRef of tempRefs) {
-        findTransitiveReferences(newRef, visited);
+      this.dropEmptyArrays(schema, ['required']);
+    }
+  }
+
+  private minifyResponseDescription(
+    response: Obj,
+    statusCode: string | undefined
+  ): void {
+    const mode = this.options.keepDescriptions;
+    const description = response.description;
+
+    // The spec requires a description, so it is shortened rather than removed.
+    if (typeof description !== 'string' || description === '') {
+      response.description = minimalResponseDescription(statusCode);
+    } else if (mode === 'none') {
+      const minimal = minimalResponseDescription(statusCode);
+      if (description !== minimal) {
+        response.description = minimal;
+        this.removed.descriptions++;
+      }
+    } else if (mode === 'schema-only') {
+      response.description =
+        compactDescription(description) ||
+        minimalResponseDescription(statusCode);
+    }
+  }
+
+  private minifyTag(tag: unknown): unknown {
+    if (!isObject(tag)) return tag;
+    if (this.options.keepTags) {
+      this.stripExtensions(tag);
+      return tag;
+    }
+    if (!('name' in tag)) return tag;
+    if (Object.keys(tag).length > 1) this.removed.tags++;
+    return { name: tag.name };
+  }
+
+  private minifyExternalDocs(owner: Obj): void {
+    if (isObject(owner.externalDocs)) {
+      this.dropDescription(owner.externalDocs);
+      this.stripExtensions(owner.externalDocs);
+    }
+  }
+
+  /** Removes a documentation-only description (anything but a schema's). */
+  private dropDescription(node: Obj): void {
+    if (!('description' in node)) return;
+    if (this.options.keepDescriptions !== 'all') {
+      delete node.description;
+      this.removed.descriptions++;
+    } else if (this.cleanup && node.description === '') {
+      delete node.description;
+    }
+  }
+
+  private dropSummary(node: Obj): void {
+    if (!this.options.keepSummaries && 'summary' in node) {
+      delete node.summary;
+      this.removed.summaries++;
+    }
+  }
+
+  private dropExamples(node: Obj): void {
+    if (this.options.keepExamples) return;
+    if ('example' in node) {
+      delete node.example;
+      this.removed.examples++;
+    }
+    if ('examples' in node) {
+      delete node.examples;
+      this.removed.examples++;
+    }
+  }
+
+  private stripExtensions(node: Obj): void {
+    if (!this.options.removeExtensions) return;
+    for (const key of Object.keys(node)) {
+      if (key.startsWith('x-')) {
+        delete node[key];
+        this.removed.extensions++;
       }
     }
   }
-  
-  // Find transitive references
-  const initialRefs = new Set(referencedSchemas);
-  for (const schemaName of initialRefs) {
-    findTransitiveReferences(schemaName);
-  }
-  
-  // Remove unused schemas
-  const originalSchemaCount = Object.keys(spec.components.schemas).length;
-  const usedSchemas: Record<string, any> = {};
-  
-  for (const schemaName of referencedSchemas) {
-    if (spec.components.schemas[schemaName]) {
-      usedSchemas[schemaName] = spec.components.schemas[schemaName];
+
+  private dropEmptyArrays(node: Obj, keys: string[]): void {
+    for (const key of keys) {
+      const value = node[key];
+      if (Array.isArray(value) && value.length === 0) delete node[key];
     }
   }
-  
-  spec.components.schemas = usedSchemas;
-  
-  const removedSchemaCount = originalSchemaCount - Object.keys(usedSchemas).length;
-  
-  if (removedSchemaCount > 0) {
-    console.log(`   Removed ${removedSchemaCount} unused schemas`);
-  }
-  
-  // Clean up empty components
-  if (Object.keys(spec.components.schemas).length === 0) {
-    delete spec.components.schemas;
-  }
-  
-  if (spec.components && Object.keys(spec.components).length === 0) {
-    delete spec.components;
+
+  /** Removes parameter/header fields that are set to the value the spec already implies. */
+  private dropParameterDefaults(node: Obj, kind: 'parameter' | 'header'): void {
+    if (node.required === false) delete node.required;
+    if (node.deprecated === false) delete node.deprecated;
+    if (node.allowEmptyValue === false) delete node.allowEmptyValue;
+    if (node.allowReserved === false) delete node.allowReserved;
+
+    const location = kind === 'header' ? 'header' : node.in;
+    const defaultStyle =
+      location === 'query' || location === 'cookie'
+        ? 'form'
+        : location === 'path' || location === 'header'
+          ? 'simple'
+          : undefined;
+    if (defaultStyle === undefined) return;
+
+    const style = node.style ?? defaultStyle;
+    if (node.explode === (style === 'form')) delete node.explode;
+    if (node.style === defaultStyle) delete node.style;
   }
 }
 
-function extractCommonResponses(spec: any): number {
-  if (!spec.paths || typeof spec.paths !== 'object') {
-    return 0;
+/** Drops 4xx/5xx responses, as long as a non-error response remains. */
+function dropErrorResponses(responses: Obj): void {
+  const codes = Object.keys(responses);
+  if (!codes.some((code) => /^[123]/.test(code))) return;
+  for (const code of codes) {
+    if (/^[45]/.test(code)) delete responses[code];
   }
-
-  // Collect all response objects with their locations and content
-  const responseMap = new Map<string, {
-    response: any;
-    locations: string[];
-  }>();
-
-  // First pass: collect all responses
-  function collectResponses(obj: any, currentPath: string[] = []): void {
-    if (!obj || typeof obj !== 'object') return;
-
-    if (Array.isArray(obj)) {
-      obj.forEach((item, index) => {
-        collectResponses(item, [...currentPath, index.toString()]);
-      });
-      return;
-    }
-
-    for (const [key, value] of Object.entries(obj)) {
-      const newPath = [...currentPath, key];
-      
-      // If we're in a responses section and this looks like a status code
-      if (currentPath[currentPath.length - 1] === 'responses' && 
-          /^\d{3}$/.test(key) && 
-          isObject(value)) {
-        
-        const responseKey = createResponseKey(value);
-        const locationKey = newPath.slice(0, -2).join('/') + `/${key}`;
-        
-        if (responseMap.has(responseKey)) {
-          responseMap.get(responseKey)!.locations.push(locationKey);
-        } else {
-          responseMap.set(responseKey, {
-            response: deepClone(value),
-            locations: [locationKey]
-          });
-        }
-      } else {
-        collectResponses(value, newPath);
-      }
-    }
-  }
-
-  collectResponses(spec);
-
-  // Find responses that appear multiple times (threshold of 3+ occurrences)
-  const commonResponses = new Map<string, {
-    response: any;
-    locations: string[];
-    refName: string;
-  }>();
-
-  let refCounter = 0;
-  for (const [responseKey, data] of responseMap.entries()) {
-    if (data.locations.length >= 3) {
-      const refName = generateResponseRefName(data.response, refCounter++);
-      commonResponses.set(responseKey, {
-        ...data,
-        refName
-      });
-    }
-  }
-
-  if (commonResponses.size === 0) {
-    return 0;
-  }
-
-  // Ensure components.responses exists
-  if (!spec.components) {
-    spec.components = {};
-  }
-  if (!spec.components.responses) {
-    spec.components.responses = {};
-  }
-
-  // Add common responses to components and replace inline definitions
-  let extractedCount = 0;
-  
-  for (const [responseKey, data] of commonResponses.entries()) {
-    // Add to components/responses
-    spec.components.responses[data.refName] = data.response;
-    
-    // Replace all occurrences with $ref
-    function replaceWithRef(obj: any, currentPath: string[] = []): void {
-      if (!obj || typeof obj !== 'object') return;
-
-      if (Array.isArray(obj)) {
-        obj.forEach((item, index) => {
-          replaceWithRef(item, [...currentPath, index.toString()]);
-        });
-        return;
-      }
-
-      for (const [key, value] of Object.entries(obj)) {
-        const newPath = [...currentPath, key];
-        
-        if (currentPath[currentPath.length - 1] === 'responses' && 
-            /^\d{3}$/.test(key) && 
-            isObject(value)) {
-          
-          const checkKey = createResponseKey(value);
-          if (checkKey === responseKey) {
-            obj[key] = { $ref: `#/components/responses/${data.refName}` };
-            extractedCount++;
-          }
-        } else {
-          replaceWithRef(value, newPath);
-        }
-      }
-    }
-
-    replaceWithRef(spec);
-  }
-
-  return extractedCount;
-}
-
-function createResponseKey(response: any): string {
-  // Create a stable key based on response structure
-  // Remove examples and other variable content for comparison
-  const normalized = deepClone(response);
-  
-  function removeVariableContent(obj: any): void {
-    if (!obj || typeof obj !== 'object') return;
-    
-    if (Array.isArray(obj)) {
-      obj.forEach(item => removeVariableContent(item));
-      return;
-    }
-    
-    // Remove variable fields that might differ between identical responses
-    delete obj.examples;
-    delete obj.example;
-    
-    for (const value of Object.values(obj)) {
-      removeVariableContent(value);
-    }
-  }
-  
-  removeVariableContent(normalized);
-  return JSON.stringify(normalized);
-}
-
-function generateResponseRefName(response: any, counter: number): string {
-  // Generate a meaningful name based on the response
-  const statusMatch = response.description?.match(/^(Unauthorized|Forbidden|Not Found|Bad Request|Too Many Requests|Internal Server Error|Success|Created|No Content)/i);
-  
-  if (statusMatch) {
-    const baseName = statusMatch[1].replace(/\s+/g, '');
-    return counter === 0 ? baseName : `${baseName}${counter + 1}`;
-  }
-  
-  // Fallback to generic names
-  const fallbackNames = [
-    'CommonError', 'ApiError', 'ValidationError', 'AuthError', 'ServerError',
-    'ClientError', 'NotFoundError', 'ForbiddenError', 'RateLimitError'
-  ];
-  
-  return fallbackNames[counter % fallbackNames.length] + Math.floor(counter / fallbackNames.length + 1);
-}
-
-function extractCommonSchemas(spec: any): number {
-  if (!spec.paths || typeof spec.paths !== 'object') {
-    return 0;
-  }
-
-  // Collect all inline schema objects with their locations and content
-  const schemaMap = new Map<string, {
-    schema: any;
-    locations: string[];
-  }>();
-
-  // First pass: collect all inline schemas
-  function collectSchemas(obj: any, currentPath: string[] = []): void {
-    if (!obj || typeof obj !== 'object') return;
-
-    if (Array.isArray(obj)) {
-      obj.forEach((item, index) => {
-        collectSchemas(item, [...currentPath, index.toString()]);
-      });
-      return;
-    }
-
-    for (const [key, value] of Object.entries(obj)) {
-      const newPath = [...currentPath, key];
-      
-      // Skip existing components/schemas to avoid circular extraction
-      if (currentPath[0] === 'components' && currentPath[1] === 'schemas') {
-        continue;
-      }
-      
-      // If we find a schema object that's not a $ref
-      if (key === 'schema' && 
-          isObject(value) && 
-          !('$ref' in value) &&
-          isInlineSchemaWorthExtracting(value)) {
-        
-        const schemaKey = createSchemaKey(value);
-        const locationKey = newPath.slice(0, -1).join('/');
-        
-        if (schemaMap.has(schemaKey)) {
-          schemaMap.get(schemaKey)!.locations.push(locationKey);
-        } else {
-          schemaMap.set(schemaKey, {
-            schema: deepClone(value),
-            locations: [locationKey]
-          });
-        }
-      } else {
-        collectSchemas(value, newPath);
-      }
-    }
-  }
-
-  collectSchemas(spec);
-
-  // Find schemas that appear multiple times (threshold of 3+ occurrences)
-  const commonSchemas = new Map<string, {
-    schema: any;
-    locations: string[];
-    refName: string;
-  }>();
-
-  let refCounter = 0;
-  for (const [schemaKey, data] of schemaMap.entries()) {
-    if (data.locations.length >= 3) {
-      const refName = generateSchemaRefName(data.schema, refCounter++);
-      commonSchemas.set(schemaKey, {
-        ...data,
-        refName
-      });
-    }
-  }
-
-  if (commonSchemas.size === 0) {
-    return 0;
-  }
-
-  // Ensure components.schemas exists
-  if (!spec.components) {
-    spec.components = {};
-  }
-  if (!spec.components.schemas) {
-    spec.components.schemas = {};
-  }
-
-  // Add common schemas to components and replace inline definitions
-  let extractedCount = 0;
-  
-  for (const [schemaKey, data] of commonSchemas.entries()) {
-    // Add to components/schemas
-    spec.components.schemas[data.refName] = data.schema;
-    
-    // Replace all occurrences with $ref
-    function replaceWithRef(obj: any, currentPath: string[] = []): void {
-      if (!obj || typeof obj !== 'object') return;
-
-      if (Array.isArray(obj)) {
-        obj.forEach((item, index) => {
-          replaceWithRef(item, [...currentPath, index.toString()]);
-        });
-        return;
-      }
-
-      for (const [key, value] of Object.entries(obj)) {
-        const newPath = [...currentPath, key];
-        
-        // Skip existing components/schemas
-        if (currentPath[0] === 'components' && currentPath[1] === 'schemas') {
-          continue;
-        }
-        
-        if (key === 'schema' && 
-            isObject(value) && 
-            !('$ref' in value)) {
-          
-          const checkKey = createSchemaKey(value);
-          if (checkKey === schemaKey) {
-            obj[key] = { $ref: `#/components/schemas/${data.refName}` };
-            extractedCount++;
-          }
-        } else {
-          replaceWithRef(value, newPath);
-        }
-      }
-    }
-
-    replaceWithRef(spec);
-  }
-
-  return extractedCount;
-}
-
-function createSchemaKey(schema: any): string {
-  // Create a stable key based on schema structure
-  // Remove examples and other variable content for comparison
-  const normalized = deepClone(schema);
-  
-  function removeVariableContent(obj: any): void {
-    if (!obj || typeof obj !== 'object') return;
-    
-    if (Array.isArray(obj)) {
-      obj.forEach(item => removeVariableContent(item));
-      return;
-    }
-    
-    // Remove variable fields that might differ between identical schemas
-    delete obj.examples;
-    delete obj.example;
-    delete obj.default;
-    delete obj.description; // Descriptions might vary while schema structure is same
-    delete obj.title;
-    
-    for (const value of Object.values(obj)) {
-      removeVariableContent(value);
-    }
-  }
-  
-  removeVariableContent(normalized);
-  return JSON.stringify(normalized);
-}
-
-function generateSchemaRefName(schema: any, counter: number): string {
-  // Generate a meaningful name based on the schema structure
-  
-  // Try to use type information
-  if (schema.type) {
-    const baseType = schema.type;
-    if (baseType === 'object' && schema.properties) {
-      // Look for common property names to infer purpose
-      const props = Object.keys(schema.properties);
-      if (props.includes('message')) {
-        return counter === 0 ? 'ErrorMessage' : `ErrorMessage${counter + 1}`;
-      }
-      if (props.includes('id') && props.includes('name')) {
-        return counter === 0 ? 'IdNameResource' : `IdNameResource${counter + 1}`;
-      }
-      if (props.includes('status')) {
-        return counter === 0 ? 'StatusObject' : `StatusObject${counter + 1}`;
-      }
-      return counter === 0 ? 'CommonObject' : `CommonObject${counter + 1}`;
-    }
-    if (baseType === 'array') {
-      return counter === 0 ? 'CommonArray' : `CommonArray${counter + 1}`;
-    }
-    if (baseType === 'string' && schema.enum) {
-      return counter === 0 ? 'CommonEnum' : `CommonEnum${counter + 1}`;
-    }
-  }
-  
-  // Fallback to generic names
-  const fallbackNames = [
-    'CommonSchema', 'SharedSchema', 'ReusableSchema', 'ExtractedSchema',
-    'CommonType', 'SharedType', 'ReusableType', 'ExtractedType'
-  ];
-  
-  return fallbackNames[counter % fallbackNames.length] + Math.floor(counter / fallbackNames.length + 1);
-}
-
-function isInlineSchemaWorthExtracting(schema: any): boolean {
-  // Don't extract trivial schemas
-  if (!isObject(schema)) return false;
-  
-  // Skip simple primitive schemas
-  if (schema.type && typeof schema.type === 'string' && 
-      !schema.properties && !schema.enum && !schema.items && !schema.oneOf && !schema.anyOf && !schema.allOf) {
-    return false;
-  }
-  
-  // Skip very small schemas (less than 2 properties)
-  const schemaSize = JSON.stringify(schema).length;
-  if (schemaSize < 50) {
-    return false;
-  }
-  
-  return true;
 }

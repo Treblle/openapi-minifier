@@ -1,7 +1,7 @@
 {
   "name": "openapi-minifier",
-  "version": "1.0.2",
-  "description": "A CLI tool by Treblle tp minify OpenAPI V3 Specs by removing redundant information not relevant to AI Agents and LLMs.",
+  "version": "2.0.0",
+  "description": "A CLI and MCP server by Treblle that minifies OpenAPI v3 specifications for AI agents and LLMs: fewer tokens, operation filtering and on-demand lookup.",
   "main": "dist/index.js",
   "type": "module",
   "bin": {
@@ -9,11 +9,12 @@
   },
   "scripts": {
     "build": "tsc",
-    "dev": "tsx src/cli.ts",
+    "dev": "tsc && node dist/cli.js",
     "start": "node dist/cli.js",
-    "test": "vitest",
-    "lint": "eslint src --ext .ts",
-    "format": "prettier --write src/**/*.ts"
+    "test": "vitest run",
+    "lint": "eslint src test",
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [
     "openapi",
@@ -22,34 +23,39 @@
     "cli",
     "ai",
     "llm",
+    "mcp",
+    "tokens",
     "swagger",
     "treblle"
   ],
   "author": "cindreta",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Treblle/openapi-minifier.git"
+  },
+  "homepage": "https://github.com/Treblle/openapi-minifier#readme",
+  "bugs": {
+    "url": "https://github.com/Treblle/openapi-minifier/issues"
+  },
   "devDependencies": {
-    "@types/js-yaml": "^4.0.9",
-    "@types/node": "^20.0.0",
-    "@typescript-eslint/eslint-plugin": "^6.0.0",
-    "@typescript-eslint/parser": "^6.0.0",
-    "eslint": "^8.0.0",
-    "prettier": "^3.0.0",
-    "tsx": "^4.0.0",
-    "typescript": "^5.0.0",
-    "vitest": "^3.2.4"
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.0.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@apidevtools/swagger-parser": "^10.1.0",
-    "commander": "^11.0.0",
-    "js-yaml": "^4.1.0",
-    "picocolors": "^1.0.0",
-    "stream-json": "^1.8.0"
+    "@apidevtools/openapi-schemas": "^2.1.0",
+    "ajv": "^8.20.0",
+    "ajv-draft-04": "^1.0.0",
+    "js-tiktoken": "^1.0.21",
+    "js-yaml": "^5.6.1"
   },
   "engines": {
-    "node": ">=18.0.0"
-  },
-  "overrides": {
-    "minimatch": ">=9.0.7"
+    "node": ">=18.3.0"
   },
   "files": [
     "dist/",

@@ -1,13 +1,10 @@
-# Treblle - API Intelligence Platform
-
-[![Treblle API Intelligence](https://github.com/user-attachments/assets/b268ae9e-7c8a-4ade-95da-b4ac6fce6eea)](https://treblle.com)
+# Treblle - Runtime Intelligence Platform
 
 [Website](http://treblle.com/) • [Documentation](https://docs.treblle.com/) • [Pricing](https://treblle.com/pricing)
 
+Discover, Govern, and Secure APIs, Agents, and AI Across Any Cloud, Gateway or Technology.
 
-Treblle is an API intelligence platform that helps developers, teams and organizations understand their APIs from a single integration point.
-
-***
+---
 
 ## OpenAPI Minifier: OpenAPI specs sized for AI agents
 

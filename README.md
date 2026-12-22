@@ -6,7 +6,7 @@ Discover, Govern, and Secure APIs, Agents, and AI Across Any Cloud, Gateway or T
 
 ---
 
-## OpenAPI Minifier: OpenAPI specs sized for AI agents
+## OpenAPI Minifier: OpenAPI specs for AI agents
 
 [![Latest Version](https://img.shields.io/npm/v/openapi-minifier)](https://www.npmjs.com/package/openapi-minifier)
 [![Total Downloads](https://img.shields.io/npm/dt/openapi-minifier)](https://www.npmjs.com/package/openapi-minifier)
@@ -25,6 +25,22 @@ OpenAPI Minifier gives an agent only what it needs, in three ways:
 | **Look up on demand** | A short index of every operation, then each operation as it is needed, from the command line or over [MCP](#mcp-server) | ~10,800 tokens for the index, ~700 per operation |
 
 In every case the output keeps what is needed to understand and call the API: paths, operations, parameters, request and response schemas, and security definitions. Every run reports its saving in tokens as well as bytes.
+
+It runs entirely on your machine: no network requests, no telemetry, no account and no API key. See [Security and privacy](#security-and-privacy).
+
+### What it saves in money
+
+A model is billed for every token it reads, and an agent sends its whole context again on every request. One agent task of 30 requests against the Jira API, with **Claude Opus 5.5** at $4 per million input tokens and no prompt caching, costs this much for the specification alone:
+
+| What the agent reads | Tokens per request | Cost of one task |
+|----------------------|--------------------|------------------|
+| The original specification | 567,078 | $68.05 |
+| `min` preset | 422,322 | $50.68 |
+| `balanced` preset | 157,905 | $18.95 |
+| `max` preset | 101,548 | $12.19 |
+| Look up on demand | 13,436 | **$1.61** |
+
+"Look up on demand" means the agent never loads the specification. It reads the index once and then fetches only the operations it is about to call. The figures for the other samples, for prompt caching and for other models are in [What it costs](#what-it-costs).
 
 ### Which one to use
 
@@ -49,7 +65,7 @@ npm install -g openapi-minifier
 Or run it without installing:
 
 ```bash
-npx openapi-minifier input.json
+npx openapi-minifier@2.0.2 input.json
 ```
 
 ## Quick start
@@ -101,8 +117,6 @@ Extracted to components
   Parameters                   691
   Responses                    573
 ```
-
-Token counts are estimates. See [Token counts](#token-counts).
 
 ## Working with AI agents
 
@@ -173,7 +187,7 @@ The output includes every schema the operation refers to, directly or indirectly
   "mcpServers": {
     "jira-api": {
       "command": "npx",
-      "args": ["-y", "openapi-minifier", "/path/to/jira.json", "--mcp", "--preset", "max"]
+      "args": ["-y", "openapi-minifier@2.0.2", "/path/to/jira.json", "--mcp", "--preset", "max"]
     }
   }
 }
@@ -182,14 +196,49 @@ The output includes every schema the operation refers to, directly or indirectly
 | Tool | Returns |
 |------|---------|
 | `list_operations` | The index of operations, optionally for one `tag` |
-| `search_operations` | The operations that best match a keyword `query`, as index lines |
+| `search_operations` | The operations that best match a keyword `query`, as index lines. `limit` sets the maximum number of results |
 | `get_operation` | One or more `operations` as a minified specification: parameters, request body, responses, schemas, servers and security |
 | `get_schema` | Schemas by name, with the schemas they refer to |
 
 - The preset and every minification flag apply to what the server returns. The `--include-*` options limit which operations it offers.
-- A reply aims to stay under about 40,000 characters, roughly 10,000 tokens. When an operation's schemas do not fit, those furthest from the operation are left out and named in a note, and the agent reads the ones it needs with `get_schema`. Schemas the operation refers to directly are always included.
+- A `get_operation` or `get_schema` reply aims to stay under about 40,000 characters, roughly 10,000 tokens. When an operation's schemas do not fit, those furthest from the operation are left out and named in a note, and the agent reads the ones it needs with `get_schema`. Schemas the operation refers to directly are always included.
+- `list_operations` without a `tag` returns the whole index, which is not limited: about 45,000 characters for the Jira sample and 53,000 for Stripe. On a large API, `search_operations` is the smaller first step. It returns up to 20 matches, or up to 100 with `limit`.
 - The input must be a file. Standard input is taken by the protocol.
 - `--mcp` cannot be combined with `--output`, `--index`, `--json`, `--quiet` or `--operation`.
+
+## Security and privacy
+
+OpenAPI Minifier is a local file transformation. It reads one specification, writes one result and does nothing else, so your specification never leaves the machine it runs on.
+
+| Question | Answer |
+|----------|--------|
+| Does it make network requests? | No. There is no networking code in the tool or in its dependencies. It works on a machine with no network access. |
+| Does it send telemetry, analytics or crash reports? | No. |
+| Does it check for updates? | No. |
+| Does it need an account, API key or licence key? | No. It does not connect to Treblle or to any other service. |
+| Does it call an AI model? | No. Minification is deterministic, and token counts come from a tokenizer table shipped inside the package. |
+| Does it follow `$ref`s to other files or URLs? | No. References that point outside the document are left as they are and never opened, with or without `--validate`. |
+| Which files does it read and write? | It reads the input file and writes the output file. It has no configuration file, no cache and no temporary files. With `-` and standard output it writes nothing to disk. |
+| Which environment variables does it read? | Only `NO_COLOR`, `FORCE_COLOR` and `TERM`, to decide whether to colour the report. |
+| Does it run other programs? | No. It starts no child processes and evaluates no code from the specification. |
+
+### The MCP server
+
+- `--mcp` speaks over standard input and output only. It opens no port and listens on no network interface.
+- Its four tools are read-only. They return parts of the specification you started it with and cannot read other files, write files or run commands.
+- The specification is loaded once at start-up and kept in memory.
+- What the server returns is text from your specification, including its descriptions, and the agent reads it. Serve specifications you trust, as you would with any content placed in a model's context.
+
+### Untrusted specifications
+
+The parser treats the input as data:
+
+- YAML is loaded with the JSON schema only, so custom tags cannot create objects or run code.
+- YAML whose aliases expand exponentially (a "billion laughs" document) is rejected.
+- A `__proto__` key is kept as an ordinary property and cannot change object prototypes.
+- Description compaction and component naming run in linear time on hostile input.
+
+These cases are covered by `test/security.test.ts`.
 
 ## Usage
 
@@ -320,12 +369,79 @@ Sizes are in bytes. `input` and `output` are `"-"` for standard input and standa
 
 The four token fields are left out with `--no-tokens`. When operations are filtered, the object also holds `"operations": { "total": 487, "kept": 6 }`.
 
-## Token counts
+## What it costs
 
-The report shows the size of the input and the output in tokens, next to the size in bytes. The two are not the same: compact JSON removes whitespace, which costs few tokens, so the saving in tokens is usually smaller than the saving in bytes. The [results](#results) show both.
+The tables below turn the token counts of the three samples into money. They cover only the cost of the specification in the agent's context. The code the agent reads and the text it writes cost the same whichever way the specification is supplied, so they are left out.
 
-- Counts use the `o200k_base` encoding. Every model family has its own tokenizer, so treat the number as an estimate of relative size, not an exact count for your model.
-- Counting adds up to about a second on a multi-megabyte specification. `--no-tokens` skips it, and so does `--quiet`.
+### How the figures are calculated
+
+- **Model:** Claude Opus 5.5 at Anthropic's list prices in December 2026: $4.00 per million input tokens, $0.20 per million tokens read from the prompt cache, and 1.25 times the input price for tokens written to it. [Other models](#other-models) are below.
+- **One task:** 30 requests to the model. An agent sends its whole context on every request, so the specification is paid for 30 times.
+- **Original, `min`, `balanced`, `max`:** the whole specification is in the prompt, as the original file or as the output of that preset. The token counts are those in [Tokens](#tokens).
+- **Look up on demand:** the specification is not in the prompt. The agent reads the index (`--index`, or `list_operations` over [MCP](#mcp-server)) and then fetches three operations with `get_operation` and the `max` preset. An operation is counted at the average size of a `get_operation` reply, measured on about 40 operations of each sample: 880 tokens for Jira, 6,071 for Stripe and 1,052 for the OpenAPI Sample.
+- **Whole API:** one task for every operation in the index, as when an agent implements or integrates an API one endpoint at a time: 474 tasks for Jira, 564 for Stripe and 162 for the OpenAPI Sample.
+- **Tokens are estimates.** They are counted with `o200k_base`. Each model family has its own tokenizer, so the real bill differs by some percent. The ratios between the columns hold.
+
+Without caching, one task costs `tokens × 30 × input price`. With caching, the first request writes the specification to the cache and the other 29 read it: `tokens × 1.25 × input price + tokens × 29 × cache read price`.
+
+### One task
+
+Without prompt caching:
+
+| Sample | Original | `min` | `balanced` | `max` | Look up on demand |
+|--------|----------|-------|------------|-------|-------------------|
+| Jira | $68.05 | $50.68 | $18.95 | $12.19 | $1.61 |
+| Stripe | Does not fit | $95.49 | $70.52 | $45.53 | $3.69 |
+| OpenAPI Sample | $48.40 | $46.93 | $13.76 | $7.68 | $0.72 |
+
+With prompt caching:
+
+| Sample | Original | `min` | `balanced` | `max` | Look up on demand |
+|--------|----------|-------|------------|-------|-------------------|
+| Jira | $6.12 | $4.56 | $1.71 | $1.10 | $0.15 |
+| Stripe | Does not fit | $8.59 | $6.35 | $4.10 | $0.33 |
+| OpenAPI Sample | $4.36 | $4.22 | $1.24 | $0.69 | $0.07 |
+
+The original Stripe specification is about 1.2 million tokens, more than the 1 million token context window of the model, so it cannot be sent at all.
+
+The cached figures assume that the requests of a task follow each other within the cache lifetime of 5 minutes. After a longer pause the specification is written to the cache again.
+
+### Whole API
+
+One task for every operation. Without prompt caching:
+
+| Sample | Tasks | Original | `min` | `balanced` | `max` | Look up on demand |
+|--------|-------|----------|-------|------------|-------|-------------------|
+| Jira | 474 | $32,255 | $24,022 | $8,982 | $5,776 | $764 |
+| Stripe | 564 | Does not fit | $53,857 | $39,772 | $25,677 | $2,079 |
+| OpenAPI Sample | 162 | $7,841 | $7,602 | $2,229 | $1,244 | $117 |
+
+With prompt caching:
+
+| Sample | Tasks | Original | `min` | `balanced` | `max` | Look up on demand |
+|--------|-------|----------|-------|------------|-------|-------------------|
+| Jira | 474 | $2,903 | $2,162 | $808 | $520 | $69 |
+| Stripe | 564 | Does not fit | $4,847 | $3,579 | $2,311 | $187 |
+| OpenAPI Sample | 162 | $706 | $684 | $201 | $112 | $11 |
+
+What this shows:
+
+- **`max` costs 68–84% less than the original specification**, the same as its saving in tokens.
+- **Looking up on demand costs 97–99% less than the original**, because the agent pays for three operations instead of several hundred.
+- **`min` saves little.** It only removes whitespace, which costs few tokens.
+- **Prompt caching and minifying multiply.** Caching alone cuts the Jira bill by about 90%. Caching and looking up on demand together cut it from $32,255 to $69.
+
+### Other models
+
+One task on the Jira sample, without caching and with caching:
+
+| Model | Input price per million tokens | Cache read price | Original | `max` | Look up on demand |
+|-------|--------------------------------|------------------|----------|-------|-------------------|
+| Claude Fable 5.2 | $8.00 | $0.20 | $136.10 / $8.96 | $24.37 / $1.60 | $3.22 / $0.21 |
+| Claude Opus 5.5 | $4.00 | $0.20 | $68.05 / $6.12 | $12.19 / $1.10 | $1.61 / $0.15 |
+| Claude Sonnet 5.5 | $2.00 | $0.10 | $34.02 / $3.06 | $6.09 / $0.55 | $0.81 / $0.07 |
+
+For any other model, from any provider, multiply the uncached figures by its input price divided by $4.00. Prices change, so check the provider's current price list.
 
 ## Presets
 
@@ -541,21 +657,7 @@ JSON output is written without whitespace. YAML needs indentation for every nest
 
 The gap is smaller in tokens than in bytes, because indentation costs few tokens. Use the default JSON output when size matters.
 
-## Development
-
-```bash
-npm install
-npm run build      # compile to dist/
-npm test           # run the test suite
-npm run lint
-npm run typecheck
-```
-
-## Support
-
-If you have problems of any kind feel free to reach out via <https://treblle.com> or email support@treblle.com and we'll do our best to help you out.
-
 ## License
 
-Copyright 2025, Treblle Inc. Licensed under the MIT license:
+Copyright 2026, Treblle Inc. Licensed under the MIT license:
 http://www.opensource.org/licenses/mit-license.php

@@ -6,7 +6,7 @@ Discover, Govern, and Secure APIs, Agents, and AI Across Any Cloud, Gateway or T
 
 ---
 
-## OpenAPI Minifier: OpenAPI specs sized for AI agents
+## OpenAPI Minifier: OpenAPI specs for AI agents
 
 [![Latest Version](https://img.shields.io/npm/v/openapi-minifier)](https://www.npmjs.com/package/openapi-minifier)
 [![Total Downloads](https://img.shields.io/npm/dt/openapi-minifier)](https://www.npmjs.com/package/openapi-minifier)
@@ -25,6 +25,8 @@ OpenAPI Minifier gives an agent only what it needs, in three ways:
 | **Look up on demand** | A short index of every operation, then each operation as it is needed, from the command line or over [MCP](#mcp-server) | ~10,800 tokens for the index, ~700 per operation |
 
 In every case the output keeps what is needed to understand and call the API: paths, operations, parameters, request and response schemas, and security definitions. Every run reports its saving in tokens as well as bytes.
+
+It runs entirely on your machine: no network requests, no telemetry, no account and no API key. See [Security and privacy](#security-and-privacy).
 
 ### What it saves in money
 
@@ -116,8 +118,6 @@ Extracted to components
   Responses                    573
 ```
 
-Token counts are estimates. See [Token counts](#token-counts).
-
 ## Working with AI agents
 
 Minifying is often not enough. The Jira sample is still about 100,000 tokens with the `max` preset, and the Stripe sample about 380,000. An agent rarely needs the whole API, so the tool can hand it a part instead. Everything in this section also applies the preset and flags described under [Presets](#presets).
@@ -205,6 +205,40 @@ The output includes every schema the operation refers to, directly or indirectly
 - `list_operations` without a `tag` returns the whole index, which is not limited: about 45,000 characters for the Jira sample and 53,000 for Stripe. On a large API, `search_operations` is the smaller first step. It returns up to 20 matches, or up to 100 with `limit`.
 - The input must be a file. Standard input is taken by the protocol.
 - `--mcp` cannot be combined with `--output`, `--index`, `--json`, `--quiet` or `--operation`.
+
+## Security and privacy
+
+OpenAPI Minifier is a local file transformation. It reads one specification, writes one result and does nothing else, so your specification never leaves the machine it runs on.
+
+| Question | Answer |
+|----------|--------|
+| Does it make network requests? | No. There is no networking code in the tool or in its dependencies. It works on a machine with no network access. |
+| Does it send telemetry, analytics or crash reports? | No. |
+| Does it check for updates? | No. |
+| Does it need an account, API key or licence key? | No. It does not connect to Treblle or to any other service. |
+| Does it call an AI model? | No. Minification is deterministic, and token counts come from a tokenizer table shipped inside the package. |
+| Does it follow `$ref`s to other files or URLs? | No. References that point outside the document are left as they are and never opened, with or without `--validate`. |
+| Which files does it read and write? | It reads the input file and writes the output file. It has no configuration file, no cache and no temporary files. With `-` and standard output it writes nothing to disk. |
+| Which environment variables does it read? | Only `NO_COLOR`, `FORCE_COLOR` and `TERM`, to decide whether to colour the report. |
+| Does it run other programs? | No. It starts no child processes and evaluates no code from the specification. |
+
+### The MCP server
+
+- `--mcp` speaks over standard input and output only. It opens no port and listens on no network interface.
+- Its four tools are read-only. They return parts of the specification you started it with and cannot read other files, write files or run commands.
+- The specification is loaded once at start-up and kept in memory.
+- What the server returns is text from your specification, including its descriptions, and the agent reads it. Serve specifications you trust, as you would with any content placed in a model's context.
+
+### Untrusted specifications
+
+The parser treats the input as data:
+
+- YAML is loaded with the JSON schema only, so custom tags cannot create objects or run code.
+- YAML whose aliases expand exponentially (a "billion laughs" document) is rejected.
+- A `__proto__` key is kept as an ordinary property and cannot change object prototypes.
+- Description compaction and component naming run in linear time on hostile input.
+
+These cases are covered by `test/security.test.ts`.
 
 ## Usage
 
@@ -334,13 +368,6 @@ git show main:openapi.yaml | openapi-minifier - --preset max --quiet | gzip > op
 Sizes are in bytes. `input` and `output` are `"-"` for standard input and standard output. `--quiet` and `--json` cannot be combined.
 
 The four token fields are left out with `--no-tokens`. When operations are filtered, the object also holds `"operations": { "total": 487, "kept": 6 }`.
-
-## Token counts
-
-The report shows the size of the input and the output in tokens, next to the size in bytes. The two are not the same: compact JSON removes whitespace, which costs few tokens, so the saving in tokens is usually smaller than the saving in bytes. The [results](#results) show both.
-
-- Counts use the `o200k_base` encoding. Every model family has its own tokenizer, so treat the number as an estimate of relative size, not an exact count for your model.
-- Counting adds up to about a second on a multi-megabyte specification. `--no-tokens` skips it, and so does `--quiet`.
 
 ## What it costs
 
@@ -630,21 +657,7 @@ JSON output is written without whitespace. YAML needs indentation for every nest
 
 The gap is smaller in tokens than in bytes, because indentation costs few tokens. Use the default JSON output when size matters.
 
-## Development
-
-```bash
-npm install
-npm run build      # compile to dist/
-npm test           # run the test suite
-npm run lint
-npm run typecheck
-```
-
-## Support
-
-If you have problems of any kind feel free to reach out via <https://treblle.com> or email support@treblle.com and we'll do our best to help you out.
-
 ## License
 
-Copyright 2025, Treblle Inc. Licensed under the MIT license:
+Copyright 2026, Treblle Inc. Licensed under the MIT license:
 http://www.opensource.org/licenses/mit-license.php

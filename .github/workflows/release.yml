@@ -1,8 +1,9 @@
 name: Release
 
 # Publishes to npm when a version tag is pushed, e.g. `git push origin v2.0.0`.
-# Authentication uses the organization-wide NPM_TOKEN secret, which must be
-# shared with this repository and allowed to publish openapi-minifier.
+# Authentication uses npm trusted publishing (OIDC), so there is no token. The
+# package on npmjs.com must list this repository and this workflow file
+# (release.yml) as a trusted publisher: https://docs.npmjs.com/trusted-publishers
 
 on:
   push:
@@ -20,14 +21,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the GitHub release
-      id-token: write # npm provenance attestation
+      id-token: write # npm trusted publishing (OIDC) and provenance
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-          cache: npm
+          package-manager-cache: false # no caching in release builds
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@^11.5.1
 
       - name: Check that the tag matches package.json
         run: |
@@ -44,16 +48,10 @@ jobs:
       - run: npm run build
 
       - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::error::The NPM_TOKEN secret is not available to this repository"
-            exit 1
-          fi
           case "$GITHUB_REF_NAME" in
-            *-*) npm publish --access public --provenance --tag next ;;
-            *)   npm publish --access public --provenance ;;
+            *-*) npm publish --access public --tag next ;;
+            *)   npm publish --access public ;;
           esac
 
       - name: Create the GitHub release

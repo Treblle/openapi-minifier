@@ -65,7 +65,7 @@ npm install -g openapi-minifier
 Or run it without installing:
 
 ```bash
-npx openapi-minifier input.json
+npx openapi-minifier@2.0.2 input.json
 ```
 
 ## Quick start
@@ -187,7 +187,7 @@ The output includes every schema the operation refers to, directly or indirectly
   "mcpServers": {
     "jira-api": {
       "command": "npx",
-      "args": ["-y", "openapi-minifier", "/path/to/jira.json", "--mcp", "--preset", "max"]
+      "args": ["-y", "openapi-minifier@2.0.2", "/path/to/jira.json", "--mcp", "--preset", "max"]
     }
   }
 }

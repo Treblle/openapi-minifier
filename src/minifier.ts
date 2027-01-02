@@ -156,10 +156,10 @@ function removeDeprecated(spec: Obj, removed: RemovedElements): void {
 }
 
 // Validation constraints and annotations that say little about how to call
-// the API. `nullable` and schema-valued `additionalProperties` are part of
-// the data shape and are never removed.
+// the API. `format`, `nullable` and schema-valued `additionalProperties` are
+// part of the data shape and are never removed: without `format`, a reader
+// cannot tell a date from a date and time.
 const BALANCED_SCHEMA_KEYWORDS = [
-  'format',
   'pattern',
   'title',
   'default',

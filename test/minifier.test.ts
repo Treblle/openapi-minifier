@@ -74,7 +74,8 @@ describe('schema handling', () => {
   it('removes keywords, not properties', () => {
     const issue = minify(spec, 'max').components.schemas.Issue;
     expect(issue.title).toBeUndefined();
-    expect(issue.properties.title).toEqual({ type: 'string' });
+    // `format` is part of the data shape, so it stays.
+    expect(issue.properties.title).toEqual({ type: 'string', format: 'byte' });
     expect(issue.properties.minimum).toEqual({ type: 'integer' });
   });
 

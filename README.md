@@ -20,7 +20,7 @@ OpenAPI Minifier gives an agent only what it needs, in three ways:
 
 | Approach | What the agent reads | On the Jira sample |
 |----------|----------------------|--------------------|
-| **Minify** | The whole specification, without the parts a model does not need | ~212,900 tokens, 62% fewer |
+| **Minify** | The whole specification, without the parts a model does not need | ~216,100 tokens, 62% fewer |
 | **Select** | Only the operations you choose, by tag, path or operation id | ~3,600 tokens for one tag |
 | **Look up on demand** | A short index of every operation, then each operation as it is needed, from the command line or over [MCP](#mcp-server) | ~10,800 tokens for the index, ~1,600 per operation on average |
 
@@ -36,9 +36,9 @@ A model is billed for every token it reads, and an agent sends its whole context
 |----------------------|--------------------|------------------|
 | The original specification | 567,078 | $68.05 |
 | `min` preset | 422,322 | $50.68 |
-| `balanced` preset | 215,961 | $25.92 |
-| `max` preset | 212,914 | $25.55 |
-| Look up on demand | 15,572 | **$1.87** |
+| `balanced` preset | 219,166 | $26.30 |
+| `max` preset | 216,087 | $25.93 |
+| Look up on demand | 15,674 | **$1.88** |
 
 "Look up on demand" means the agent never loads the specification. It reads the index once and then fetches only the operations it is about to call. The figures for the other samples, for prompt caching and for other models are in [What it costs](#what-it-costs).
 
@@ -65,7 +65,7 @@ npm install -g openapi-minifier
 Or run it without installing:
 
 ```bash
-npx openapi-minifier@2.0.2 input.json
+npx openapi-minifier@2.1.0 input.json
 ```
 
 ## Quick start
@@ -98,9 +98,9 @@ The tool prints a short plain-text report:
 
 ```
 Input:     /work/input.json (2.5 MB, ~567,078 tokens)
-Output:    /work/input.minified.json (955.3 KB, ~212,914 tokens)
+Output:    /work/input.minified.json (966.3 KB, ~216,087 tokens)
 Preset:    max
-Reduction: 61.9% of bytes, 62.5% of tokens (estimated, o200k_base)
+Reduction: 61.5% of bytes, 61.9% of tokens (estimated, o200k_base)
 
 Removed
   Examples                     778
@@ -114,13 +114,13 @@ Removed
 
 Extracted to components
   Schemas                       11
-  Parameters                   580
+  Parameters                   582
   Responses                  1,264
 ```
 
 ## Working with AI agents
 
-Minifying is often not enough. The Jira sample is still about 213,000 tokens with the `max` preset, and the Stripe sample about 580,000. An agent rarely needs the whole API, so the tool can hand it a part instead. Everything in this section also applies the preset and flags described under [Presets](#presets).
+Minifying is often not enough. The Jira sample is still about 216,000 tokens with the `max` preset, and the Stripe sample about 583,000. An agent rarely needs the whole API, so the tool can hand it a part instead. Everything in this section also applies the preset and flags described under [Presets](#presets).
 
 ### Select operations
 
@@ -162,9 +162,9 @@ PUT /rest/api/3/announcementBanner	setBanner	Update announcement banner configur
 
 | Sample | Operations | Index size | Index tokens | Full specification, `max` preset |
 |--------|------------|------------|--------------|----------------------------------|
-| Jira | 474 | 44 KB | ~10,800 | ~212,900 tokens |
-| Stripe | 564 | 51 KB | ~12,500 | ~580,000 tokens |
-| OpenAPI Sample | 162 | 12 KB | ~2,900 | ~120,400 tokens |
+| Jira | 474 | 44 KB | ~10,800 | ~216,100 tokens |
+| Stripe | 564 | 51 KB | ~12,500 | ~583,200 tokens |
+| OpenAPI Sample | 162 | 12 KB | ~2,900 | ~120,500 tokens |
 
 ### One operation
 
@@ -174,7 +174,7 @@ PUT /rest/api/3/announcementBanner	setBanner	Update announcement banner configur
 openapi-minifier jira.json --operation addComment --preset max
 ```
 
-For the Jira sample that is 7.6 KB, about 1,700 tokens. An agent with a shell can read the index once and then ask for each operation it is about to call.
+For the Jira sample that is 7.7 KB, about 1,700 tokens. An agent with a shell can read the index once and then ask for each operation it is about to call.
 
 The output includes every schema the operation refers to, directly or indirectly. In an API whose schemas link to each other heavily this can be large: one Stripe operation reaches most of its schemas. The MCP server below limits the size of each reply instead.
 
@@ -187,7 +187,7 @@ The output includes every schema the operation refers to, directly or indirectly
   "mcpServers": {
     "jira-api": {
       "command": "npx",
-      "args": ["-y", "openapi-minifier@2.0.2", "/path/to/jira.json", "--mcp", "--preset", "max"]
+      "args": ["-y", "openapi-minifier@2.1.0", "/path/to/jira.json", "--mcp", "--preset", "max"]
     }
   }
 }
@@ -343,8 +343,8 @@ git show main:openapi.yaml | openapi-minifier - --preset max --quiet | gzip > op
   "preset": "balanced",
   "validated": false,
   "originalSize": 2570764,
-  "minifiedSize": 994544,
-  "reductionPercentage": 61.31,
+  "minifiedSize": 1005787,
+  "reductionPercentage": 60.88,
   "removedElements": {
     "examples": 778,
     "descriptions": 0,
@@ -355,12 +355,12 @@ git show main:openapi.yaml | openapi-minifier - --preset max --quiet | gzip > op
     "deprecatedOperations": 13,
     "extractedResponses": 1264,
     "extractedSchemas": 41,
-    "extractedParameters": 579,
+    "extractedParameters": 581,
     "unusedComponents": 13
   },
   "originalTokens": 567078,
-  "minifiedTokens": 215961,
-  "tokenReductionPercentage": 61.92,
+  "minifiedTokens": 219166,
+  "tokenReductionPercentage": 61.35,
   "tokenizer": "o200k_base"
 }
 ```
@@ -378,7 +378,7 @@ The tables below turn the token counts of the three samples into money. They cov
 - **Model:** Claude Opus 5.5 at Anthropic's list prices in December 2026: $4.00 per million input tokens, $0.20 per million tokens read from the prompt cache, and 1.25 times the input price for tokens written to it. [Other models](#other-models) are below.
 - **One task:** 30 requests to the model. An agent sends its whole context on every request, so the specification is paid for 30 times.
 - **Original, `min`, `balanced`, `max`:** the whole specification is in the prompt, as the original file or as the output of that preset. The token counts are those in [Tokens](#tokens).
-- **Look up on demand:** the specification is not in the prompt. The agent reads the index (`--index`, or `list_operations` over [MCP](#mcp-server)) and then fetches three operations with `get_operation` and the `max` preset. An operation is counted at the average size of a `get_operation` reply, measured on every operation of each sample: 1,592 tokens for Jira, 3,180 for Stripe and 1,887 for the OpenAPI Sample. Replies stay under a size limit, so on Stripe an agent may also need `get_schema` for the schemas that were left out. That is not counted.
+- **Look up on demand:** the specification is not in the prompt. The agent reads the index (`--index`, or `list_operations` over [MCP](#mcp-server)) and then fetches three operations with `get_operation` and the `max` preset. An operation is counted at the average size of a `get_operation` reply, measured on every operation of each sample: 1,626 tokens for Jira, 3,200 for Stripe and 1,889 for the OpenAPI Sample. Replies stay under a size limit, so on Stripe an agent may also need `get_schema` for the schemas that were left out. That is not counted.
 - **Whole API:** one task for every operation in the index, as when an agent implements or integrates an API one endpoint at a time: 474 tasks for Jira, 564 for Stripe and 162 for the OpenAPI Sample.
 - **Tokens are estimates.** They are counted with `o200k_base`. Each model family has its own tokenizer, so the real bill differs by some percent. The ratios between the columns hold.
 
@@ -390,17 +390,17 @@ Without prompt caching:
 
 | Sample | Original | `min` | `balanced` | `max` | Look up on demand |
 |--------|----------|-------|------------|-------|-------------------|
-| Jira | $68.05 | $50.68 | $25.92 | $25.55 | $1.87 |
-| Stripe | Does not fit | $95.49 | $73.32 | $69.60 | $2.65 |
-| OpenAPI Sample | $48.40 | $46.93 | $14.61 | $14.45 | $1.02 |
+| Jira | $68.05 | $50.68 | $26.30 | $25.93 | $1.88 |
+| Stripe | Does not fit | $95.49 | $73.70 | $69.98 | $2.65 |
+| OpenAPI Sample | $48.40 | $46.93 | $14.62 | $14.46 | $1.02 |
 
 With prompt caching:
 
 | Sample | Original | `min` | `balanced` | `max` | Look up on demand |
 |--------|----------|-------|------------|-------|-------------------|
-| Jira | $6.12 | $4.56 | $2.33 | $2.30 | $0.17 |
-| Stripe | Does not fit | $8.59 | $6.60 | $6.26 | $0.24 |
-| OpenAPI Sample | $4.36 | $4.22 | $1.31 | $1.30 | $0.09 |
+| Jira | $6.12 | $4.56 | $2.37 | $2.33 | $0.17 |
+| Stripe | Does not fit | $8.59 | $6.63 | $6.30 | $0.24 |
+| OpenAPI Sample | $4.36 | $4.22 | $1.32 | $1.30 | $0.09 |
 
 The original Stripe specification is about 1.2 million tokens, more than the 1 million token context window of the model, so it cannot be sent at all.
 
@@ -412,16 +412,16 @@ One task for every operation. Without prompt caching:
 
 | Sample | Tasks | Original | `min` | `balanced` | `max` | Look up on demand |
 |--------|-------|----------|-------|------------|-------|-------------------|
-| Jira | 474 | $32,255 | $24,022 | $12,284 | $12,111 | $886 |
-| Stripe | 564 | Does not fit | $53,857 | $41,352 | $39,255 | $1,492 |
-| OpenAPI Sample | 162 | $7,841 | $7,602 | $2,366 | $2,341 | $166 |
+| Jira | 474 | $32,255 | $24,022 | $12,466 | $12,291 | $892 |
+| Stripe | 564 | Does not fit | $53,857 | $41,565 | $39,468 | $1,496 |
+| OpenAPI Sample | 162 | $7,841 | $7,602 | $2,369 | $2,343 | $166 |
 
 With prompt caching:
 
 | Sample | Tasks | Original | `min` | `balanced` | `max` | Look up on demand |
 |--------|-------|----------|-------|------------|-------|-------------------|
-| Jira | 474 | $2,903 | $2,162 | $1,106 | $1,090 | $80 |
-| Stripe | 564 | Does not fit | $4,847 | $3,722 | $3,533 | $134 |
+| Jira | 474 | $2,903 | $2,162 | $1,122 | $1,106 | $80 |
+| Stripe | 564 | Does not fit | $4,847 | $3,741 | $3,552 | $135 |
 | OpenAPI Sample | 162 | $706 | $684 | $213 | $211 | $15 |
 
 What this shows:
@@ -437,9 +437,9 @@ One task on the Jira sample, without caching and with caching:
 
 | Model | Input price per million tokens | Cache read price | Original | `max` | Look up on demand |
 |-------|--------------------------------|------------------|----------|-------|-------------------|
-| Claude Fable 5.2 | $8.00 | $0.20 | $136.10 / $8.96 | $51.10 / $3.36 | $3.74 / $0.25 |
-| Claude Opus 5.5 | $4.00 | $0.20 | $68.05 / $6.12 | $25.55 / $2.30 | $1.87 / $0.17 |
-| Claude Sonnet 5.5 | $2.00 | $0.10 | $34.02 / $3.06 | $12.77 / $1.15 | $0.93 / $0.08 |
+| Claude Fable 5.2 | $8.00 | $0.20 | $136.10 / $8.96 | $51.86 / $3.41 | $3.76 / $0.25 |
+| Claude Opus 5.5 | $4.00 | $0.20 | $68.05 / $6.12 | $25.93 / $2.33 | $1.88 / $0.17 |
+| Claude Sonnet 5.5 | $2.00 | $0.10 | $34.02 / $3.06 | $12.97 / $1.17 | $0.94 / $0.08 |
 
 For any other model, from any provider, multiply the uncached figures by its input price divided by $4.00. Prices change, so check the provider's current price list.
 
@@ -480,12 +480,12 @@ We tested this with a fictional API that no model has seen ([`samples/tarnholt-c
 |---------------------|--------|------------------|
 | No documentation | 0 | 4 of 24 |
 | The original specification | 36,856 | 24 of 24 |
-| `max` | 11,668 | 24 of 24 |
-| `max --keep-descriptions none` | 7,442 | 11 of 24 |
+| `max` | 11,684 | 24 of 24 |
+| `max` in version 2.0.2, which removed descriptions | 7,442 | 11 of 24 |
 
 16 of the 24 tasks were written to depend on a description, so the last row shows what can go wrong and is not a typical error rate. The test used one model family.
 
-Use `--keep-descriptions none` only when names and types explain the API on their own, or when the model already knows it. It makes the output much smaller: about 101,500 tokens for the Jira sample.
+Use `--keep-descriptions none` only when names and types explain the API on their own, or when the model already knows it. It makes the output much smaller: about 104,500 tokens for the Jira sample.
 
 ## What gets removed
 
@@ -510,9 +510,9 @@ Use `--keep-descriptions none` only when names and types explain the API on thei
 These apply with `max` and `balanced` and are not applied with `min`.
 
 - **Schema keywords**
-  - `balanced` removes `format`, `pattern`, `title`, `default`, `readOnly`, `writeOnly` and `deprecated`.
+  - `balanced` removes `pattern`, `title`, `default`, `readOnly`, `writeOnly` and `deprecated`.
   - `max` also removes `minLength`, `maxLength`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`, and `additionalProperties` when it is `true` or `false`.
-  - `type`, `enum`, `required`, `nullable`, `properties`, `items`, composition keywords (`allOf`, `anyOf`, `oneOf`) and `additionalProperties` schemas are always kept.
+  - `type`, `format`, `enum`, `required`, `nullable`, `properties`, `items`, composition keywords (`allOf`, `anyOf`, `oneOf`) and `additionalProperties` schemas are always kept.
 - **Spec defaults**: fields set to the value the specification already implies, such as `required: false`, `deprecated: false`, and the default `style` and `explode` of a parameter.
 - **Empty values**: empty `parameters`, `tags`, `servers` and `required` arrays, and empty descriptions.
 - **Unused components**: schemas, parameters, responses and other components that nothing refers to.
@@ -601,24 +601,24 @@ Measured on the three public APIs in the [`samples`](samples) directory, with JS
 
 | Preset | Output size | Reduction | Examples removed | Descriptions removed | Summaries removed | Extensions removed | Deprecated paths removed | Objects extracted |
 |--------|-------------|-----------|------------------|----------------------|-------------------|--------------------|--------------------------|-------------------|
-| `max` | 955 KB | 61.9% | 778 | 0 | 474 | 1,096 | 4 | 1,855 |
-| `balanced` | 971 KB | 61.3% | 778 | 0 | 474 | 1,096 | 4 | 1,884 |
+| `max` | 966 KB | 61.5% | 778 | 0 | 474 | 1,096 | 4 | 1,880 |
+| `balanced` | 982 KB | 60.9% | 778 | 0 | 474 | 1,096 | 4 | 1,886 |
 | `min` | 1.7 MB | 31.6% | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### Stripe API (`samples/stripe.json`, 6.7 MB)
 
 | Preset | Output size | Reduction | Examples removed | Descriptions removed | Summaries removed | Extensions removed | Deprecated paths removed | Objects extracted |
 |--------|-------------|-----------|------------------|----------------------|-------------------|--------------------|--------------------------|-------------------|
-| `max` | 2.5 MB | 62.3% | 0 | 0 | 540 | 2,221 | 2 | 2,185 |
-| `balanced` | 2.6 MB | 61.0% | 0 | 0 | 540 | 2,221 | 2 | 2,725 |
+| `max` | 2.5 MB | 62.1% | 0 | 0 | 540 | 2,221 | 2 | 2,185 |
+| `balanced` | 2.6 MB | 60.8% | 0 | 0 | 540 | 2,221 | 2 | 2,725 |
 | `min` | 3.3 MB | 50.0% | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### OpenAPI Sample (`samples/openapi.yml`, 1.9 MB)
 
 | Preset | Output size | Reduction | Examples removed | Descriptions removed | Summaries removed | Extensions removed | Deprecated paths removed | Objects extracted |
 |--------|-------------|-----------|------------------|----------------------|-------------------|--------------------|--------------------------|-------------------|
-| `max` | 536 KB | 72.6% | 174 | 0 | 162 | 945 | 0 | 301 |
-| `balanced` | 541 KB | 72.3% | 174 | 0 | 162 | 945 | 0 | 301 |
+| `max` | 537 KB | 72.5% | 174 | 0 | 162 | 945 | 0 | 301 |
+| `balanced` | 542 KB | 72.3% | 174 | 0 | 162 | 945 | 0 | 301 |
 | `min` | 1.4 MB | 24.0% | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### Tokens
@@ -627,9 +627,9 @@ The same runs, counted in tokens (`o200k_base`, estimated):
 
 | Sample | Input tokens | `max` | `balanced` | `min` |
 |--------|--------------|-------|------------|-------|
-| Jira | 567,078 | 212,914 (62.5% fewer) | 215,961 (61.9%) | 422,322 (25.5%) |
-| Stripe | 1,206,090 | 580,005 (51.9%) | 610,990 (49.3%) | 795,761 (34.0%) |
-| OpenAPI Sample | 403,369 | 120,417 (70.1%) | 121,728 (69.8%) | 391,046 (3.1%) |
+| Jira | 567,078 | 216,087 (61.9% fewer) | 219,166 (61.4%) | 422,322 (25.5%) |
+| Stripe | 1,206,090 | 583,152 (51.6%) | 614,137 (49.1%) | 795,761 (34.0%) |
+| OpenAPI Sample | 403,369 | 120,536 (70.1%) | 121,847 (69.8%) | 391,046 (3.1%) |
 
 The saving in tokens is close to the saving in bytes when content is removed, and much smaller when only whitespace is. That is why `min` saves 24% of the bytes of the OpenAPI Sample but 3% of its tokens.
 
@@ -639,14 +639,14 @@ The `min` rows show what compact JSON saves on its own. For the OpenAPI Sample, 
 
 Measured with the `max` preset on the same three samples. Each row shows how much larger the output gets when that single step is switched off and everything else stays on. The steps overlap, so the rows do not add up to the total.
 
-| Step switched off | Jira (955 KB) | Stripe (2.5 MB) | OpenAPI Sample (536 KB) |
+| Step switched off | Jira (966 KB) | Stripe (2.5 MB) | OpenAPI Sample (537 KB) |
 |-------------------|---------------|-----------------|-------------------------|
 | Extensions (`--no-remove-extensions`) | +129 KB | +101 KB | +735 KB |
 | Examples (`--keep-examples`) | +241 KB | 0 | +4 KB |
-| Component extraction (all three `--no-extract-common-*`) | +103 KB | +262 KB | +26 KB |
+| Component extraction (all three `--no-extract-common-*`) | +106 KB | +262 KB | +26 KB |
 | Description formatting (`--keep-descriptions all`) | +81 KB | +124 KB | +22 KB |
 | Summaries (`--keep-summaries`) | +17 KB | +19 KB | +5 KB |
-| Deprecated endpoints (`--no-remove-deprecated`) | +15 KB | +7 KB | 0 |
+| Deprecated endpoints (`--no-remove-deprecated`) | +16 KB | +7 KB | 0 |
 
 What this shows:
 
@@ -658,8 +658,8 @@ These options are off in every preset. Added on top of `max`, they change the ou
 
 | Flag | Jira | Stripe | OpenAPI Sample |
 |------|------|--------|----------------|
-| `--keep-descriptions none` | −542 KB | −1,048 KB | −276 KB |
-| `--keep-descriptions schema-only` | −286 KB | −120 KB | −33 KB |
+| `--keep-descriptions none` | −543 KB | −1,048 KB | −276 KB |
+| `--keep-descriptions schema-only` | −287 KB | −120 KB | −33 KB |
 | `--remove-error-responses` | −108 KB | 0 | −2 KB |
 | `--remove-encoding` | 0 | −65 KB | 0 |
 
@@ -671,9 +671,9 @@ JSON output is written without whitespace. YAML needs indentation for every nest
 
 | Sample | JSON | YAML | YAML is larger by | JSON tokens | YAML tokens | More tokens in YAML |
 |--------|------|------|-------------------|-------------|-------------|---------------------|
-| Jira | 955 KB | 1.1 MB | 17% | 212,914 | 238,998 | 12% |
-| Stripe | 2.5 MB | 3.9 MB | 53% | 580,005 | 671,921 | 16% |
-| OpenAPI Sample | 536 KB | 674 KB | 26% | 120,417 | 138,535 | 15% |
+| Jira | 966 KB | 1.1 MB | 17% | 216,087 | 242,834 | 12% |
+| Stripe | 2.5 MB | 3.9 MB | 53% | 583,152 | 675,749 | 16% |
+| OpenAPI Sample | 537 KB | 674 KB | 26% | 120,536 | 138,684 | 15% |
 
 The gap is smaller in tokens than in bytes, because indentation costs few tokens. Use the default JSON output when size matters.
 

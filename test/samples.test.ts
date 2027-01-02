@@ -9,7 +9,12 @@ import { validateOpenAPI } from '../src/validator.js';
 
 type Json = Record<string, any>;
 
-const samples = ['jira.json', 'stripe.json', 'openapi.yml'];
+const samples = [
+  'jira.json',
+  'stripe.json',
+  'openapi.yml',
+  'tarnholt-claims.json',
+];
 const isObject = (value: unknown): value is Json =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 

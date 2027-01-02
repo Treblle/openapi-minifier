@@ -215,7 +215,7 @@ class Minifier {
 
     if (isObject(spec.info)) {
       const info = spec.info;
-      this.dropDescription(info);
+      this.minifyDescription(info);
       this.dropSummary(info);
       this.stripExtensions(info);
       if (isObject(info.contact)) this.stripExtensions(info.contact);
@@ -255,7 +255,7 @@ class Minifier {
     switch (kind) {
       case 'reference':
         // Reference Objects may only carry summary/description overrides.
-        this.dropDescription(node);
+        this.minifyDescription(node);
         this.dropSummary(node);
         return;
 
@@ -265,7 +265,7 @@ class Minifier {
 
       case 'parameter':
       case 'header':
-        this.dropDescription(node);
+        this.minifyDescription(node);
         this.dropExamples(node);
         if (this.cleanup) this.dropParameterDefaults(node, kind);
         break;
@@ -287,22 +287,22 @@ class Minifier {
         break;
 
       case 'requestBody':
-        this.dropDescription(node);
+        this.minifyDescription(node);
         if (this.cleanup && node.required === false) delete node.required;
         break;
 
       case 'pathItem':
-        this.dropDescription(node);
+        this.minifyDescription(node);
         this.dropSummary(node);
         if (this.cleanup) this.dropEmptyArrays(node, ['parameters', 'servers']);
         break;
 
       case 'server':
-        this.dropDescription(node);
+        this.minifyDescription(node);
         if (isObject(node.variables)) {
           for (const variable of Object.values(node.variables)) {
             if (isObject(variable)) {
-              this.dropDescription(variable);
+              this.minifyDescription(variable);
               this.stripExtensions(variable);
             }
           }
@@ -311,7 +311,7 @@ class Minifier {
 
       case 'link':
       case 'securityScheme':
-        this.dropDescription(node);
+        this.minifyDescription(node);
         break;
 
       case 'callback':
@@ -323,7 +323,7 @@ class Minifier {
   };
 
   private minifyOperation(operation: Obj): void {
-    this.dropDescription(operation);
+    this.minifyDescription(operation);
     this.dropSummary(operation);
     this.minifyExternalDocs(operation);
 
@@ -342,9 +342,9 @@ class Minifier {
   private minifySchema(schema: Obj): void {
     const mode = this.options.keepDescriptions;
     if (mode === 'none') {
-      this.dropDescription(schema);
+      this.minifyDescription(schema);
     } else if (
-      mode === 'schema-only' &&
+      (mode === 'schema-only' || mode === 'compact') &&
       typeof schema.description === 'string'
     ) {
       schema.description = compactDescription(schema.description);
@@ -389,7 +389,7 @@ class Minifier {
         response.description = minimal;
         this.removed.descriptions++;
       }
-    } else if (mode === 'schema-only') {
+    } else if (mode === 'schema-only' || mode === 'compact') {
       response.description =
         compactDescription(description) ||
         minimalResponseDescription(statusCode);
@@ -409,15 +409,22 @@ class Minifier {
 
   private minifyExternalDocs(owner: Obj): void {
     if (isObject(owner.externalDocs)) {
-      this.dropDescription(owner.externalDocs);
+      this.minifyDescription(owner.externalDocs);
       this.stripExtensions(owner.externalDocs);
     }
   }
 
-  /** Removes a documentation-only description (anything but a schema's). */
-  private dropDescription(node: Obj): void {
+  /**
+   * Handles a description outside schemas and responses: removes it, or
+   * compacts it when the mode is `compact`.
+   */
+  private minifyDescription(node: Obj): void {
     if (!('description' in node)) return;
-    if (this.options.keepDescriptions !== 'all') {
+    const mode = this.options.keepDescriptions;
+    if (mode === 'compact' && typeof node.description === 'string') {
+      node.description = compactDescription(node.description);
+    }
+    if (mode === 'schema-only' || mode === 'none') {
       delete node.description;
       this.removed.descriptions++;
     } else if (this.cleanup && node.description === '') {

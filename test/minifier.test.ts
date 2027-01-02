@@ -100,14 +100,20 @@ describe('schema handling', () => {
     ).toBe(false);
   });
 
-  it('keeps and compacts schema descriptions in schema-only mode', () => {
+  it('keeps and compacts schema descriptions unless told to remove them', () => {
+    for (const preset of ['max', 'balanced'] as const) {
+      expect(
+        minify(spec, preset).components.schemas.Issue.properties.summary
+          .description
+      ).toBe('Short summary');
+    }
     expect(
-      minify(spec, 'balanced').components.schemas.Issue.properties.summary
-        .description
+      minify(spec, 'balanced', { keepDescriptions: 'schema-only' }).components
+        .schemas.Issue.properties.summary.description
     ).toBe('Short summary');
     expect(
-      minify(spec, 'max').components.schemas.Issue.properties.summary
-        .description
+      minify(spec, 'max', { keepDescriptions: 'none' }).components.schemas.Issue
+        .properties.summary.description
     ).toBeUndefined();
     expect(
       minify(spec, 'min').components.schemas.Issue.properties.summary
@@ -187,8 +193,24 @@ describe('descriptions, summaries and examples', () => {
     },
   });
 
-  it('max removes all documentation', () => {
-    const out = minify(spec, 'max');
+  it.each(['max', 'balanced'] as const)(
+    '%s keeps every description and only strips its markup',
+    (preset) => {
+      const out = minify(spec, preset);
+      const get = out.paths['/pets'].get;
+      expect(out.info.description).toBe('About');
+      expect(out.servers[0].description).toBe('Production');
+      expect(get.description).toBe('Lists all pets');
+      expect(get.parameters[0].description).toBe('Max items');
+      expect(get.parameters[0].schema.description).toBe('A limit');
+      expect(get.responses['200'].description).toBe('A list of pets');
+      expect(get.responses['404'].description).toBe('Nothing here');
+      expect(get.summary).toBeUndefined();
+    }
+  );
+
+  it('removes all documentation when descriptions are turned off', () => {
+    const out = minify(spec, 'max', { keepDescriptions: 'none' });
     const get = out.paths['/pets'].get;
     expect(out.info).toEqual({ title: 'T', version: '1' });
     expect(out.servers).toEqual([{ url: 'https://api.test' }]);
@@ -207,8 +229,9 @@ describe('descriptions, summaries and examples', () => {
     expect(get.responses['404']).toEqual({ description: 'Not Found' });
   });
 
-  it('balanced removes parameter descriptions but keeps schema ones', () => {
-    const get = minify(spec, 'balanced').paths['/pets'].get;
+  it('schema-only removes parameter descriptions but keeps schema ones', () => {
+    const get = minify(spec, 'balanced', { keepDescriptions: 'schema-only' })
+      .paths['/pets'].get;
     expect(get.parameters[0].description).toBeUndefined();
     expect(get.parameters[0].schema.description).toBe('A limit');
     expect(get.responses['200'].description).toBe('A list of pets');
@@ -557,7 +580,7 @@ describe('extraction', () => {
         },
       };
     });
-    const out = minify(spec, 'max');
+    const out = minify(spec, 'max', { keepDescriptions: 'none' });
     expect(Object.keys(out.components.responses)).toEqual(['NotFound']);
   });
 });
@@ -584,8 +607,8 @@ paths:
     );
     const out = JSON.parse(result.minifiedContent);
     expect(out.paths['/a'].get.responses).toEqual({
-      '200': { description: 'Success' },
-      '201': { description: 'Created' },
+      '200': { description: 'Fine' },
+      '201': { description: 'Fine' },
     });
     expect(result.stats.minifiedSize).toBe(
       Buffer.byteLength(result.minifiedContent)
@@ -611,7 +634,7 @@ paths:
     const { stats } = await minifyOpenAPI(
       JSON.stringify(spec),
       'json',
-      resolveOptions('max')
+      resolveOptions('max', { keepDescriptions: 'none' })
     );
     expect(stats.removedElements).toMatchObject({
       examples: 1,

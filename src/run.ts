@@ -79,7 +79,7 @@ const LIST_FLAGS = [
   'operation',
 ];
 
-const DESCRIPTION_MODES = ['all', 'schema-only', 'none'];
+const DESCRIPTION_MODES = ['all', 'compact', 'schema-only', 'none'];
 const FORMATS = ['json', 'yaml', 'yml'];
 
 const HELP = `Usage: openapi-minifier [options] <input>

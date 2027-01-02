@@ -1,5 +1,11 @@
 export type Preset = 'max' | 'balanced' | 'min';
-export type DescriptionMode = 'all' | 'schema-only' | 'none';
+/**
+ * - `all`: every description, unchanged
+ * - `compact`: every description, without Markdown, HTML and extra whitespace
+ * - `schema-only`: schema and response descriptions only, compacted
+ * - `none`: no descriptions
+ */
+export type DescriptionMode = 'all' | 'compact' | 'schema-only' | 'none';
 
 export interface MinificationOptions {
   keepExamples: boolean;

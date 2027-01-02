@@ -1,0 +1,5436 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Tarnholt Claims API",
+    "version": "1.0.0",
+    "description": "A fictional insurance claims API. Tarnholt is not a real company. The specification was written to test how well AI agents use an API that they have not seen before.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.tarnholt.example/v1",
+      "description": "Fictional production server."
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Claims",
+      "description": "Operations for claims."
+    },
+    {
+      "name": "Notes",
+      "description": "Operations for notes."
+    },
+    {
+      "name": "Reserves",
+      "description": "Operations for reserves."
+    },
+    {
+      "name": "Parties",
+      "description": "Operations for parties."
+    },
+    {
+      "name": "Documents",
+      "description": "Operations for documents."
+    },
+    {
+      "name": "Payments",
+      "description": "Operations for payments."
+    },
+    {
+      "name": "Assessments",
+      "description": "Operations for assessments."
+    },
+    {
+      "name": "Recoveries",
+      "description": "Operations for recoveries."
+    },
+    {
+      "name": "Adjusters",
+      "description": "Operations for adjusters."
+    },
+    {
+      "name": "Policies",
+      "description": "Operations for policies."
+    },
+    {
+      "name": "Tasks",
+      "description": "Operations for tasks."
+    },
+    {
+      "name": "Exports",
+      "description": "Operations for exports."
+    }
+  ],
+  "paths": {
+    "/claims": {
+      "get": {
+        "operationId": "listClaims",
+        "tags": [
+          "Claims"
+        ],
+        "summary": "List claims",
+        "description": "Returns claims that match every filter.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Cursor returned by the previous page. Leave it out to get the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Number of results in a page. The default is 50 and the maximum is 200.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Status codes to include, separated by commas. `OP` open, `PN` waiting for information, `LT` in litigation, `CL` closed, `RJ` rejected before registration.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lossDateFrom",
+            "in": "query",
+            "description": "Earliest date of loss, in the compact form `YYYYMMDD`. The day itself is included.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lossDateTo",
+            "in": "query",
+            "description": "Latest date of loss, in the compact form `YYYYMMDD`. The day itself is included.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort order, written as a field and a direction with a colon between them. Fields: `lossDate`, `createdAt`, `reserveTotal`. Directions: `a` ascending, `d` descending.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "description": "Results of this page.",
+                      "items": {
+                        "$ref": "#/components/schemas/Claim"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Cursor of the next page, or null on the last page.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      },
+      "post": {
+        "operationId": "createClaim",
+        "tags": [
+          "Claims"
+        ],
+        "summary": "Register a claim",
+        "description": "Registers a claim and starts the intake process.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/claims/{claimId}": {
+      "get": {
+        "operationId": "getClaim",
+        "tags": [
+          "Claims"
+        ],
+        "summary": "Get a claim",
+        "description": "Returns one claim. Related records are left out unless they are requested.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "description": "Related records to embed in the response, separated by a pipe character. Allowed values: `parties`, `payments`, `reserves`, `documents`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      },
+      "patch": {
+        "operationId": "updateClaim",
+        "tags": [
+          "Claims"
+        ],
+        "summary": "Update a claim",
+        "description": "Changes the fields that are present in the body.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimUpdate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/claims/{claimId}/close": {
+      "post": {
+        "operationId": "closeClaim",
+        "tags": [
+          "Claims"
+        ],
+        "summary": "Close a claim",
+        "description": "Closes a claim. Draft payments must be stopped first.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/claims/{claimId}/reopen": {
+      "post": {
+        "operationId": "reopenClaim",
+        "tags": [
+          "Claims"
+        ],
+        "summary": "Reopen a claim",
+        "description": "Reopens a closed claim and restores its adjuster.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/claims/{claimId}/merge": {
+      "post": {
+        "operationId": "mergeClaim",
+        "tags": [
+          "Claims"
+        ],
+        "summary": "Merge a claim into another",
+        "description": "Moves parties, documents, notes and payments to the target claim, then closes this one.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/claims/{claimId}/adjuster": {
+      "put": {
+        "operationId": "assignAdjuster",
+        "tags": [
+          "Claims"
+        ],
+        "summary": "Assign an adjuster",
+        "description": "Replaces the current adjuster, if there is one.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjusterAssignment"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/claims/{claimId}/liability": {
+      "put": {
+        "operationId": "setLiability",
+        "tags": [
+          "Claims"
+        ],
+        "summary": "Set the division of fault",
+        "description": "Stores how fault is divided. The remainder is carried by the other parties.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Liability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Liability"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/claims/{claimId}/notes": {
+      "get": {
+        "operationId": "listNotes",
+        "tags": [
+          "Notes"
+        ],
+        "summary": "List notes",
+        "description": "Returns notes, newest first.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Cursor returned by the previous page. Leave it out to get the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Number of results in a page. The default is 50 and the maximum is 200.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "description": "Results of this page.",
+                      "items": {
+                        "$ref": "#/components/schemas/Note"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Cursor of the next page, or null on the last page.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      },
+      "post": {
+        "operationId": "createNote",
+        "tags": [
+          "Notes"
+        ],
+        "summary": "Add a note",
+        "description": "Adds a note to a claim.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/claims/{claimId}/notes/{noteId}": {
+      "delete": {
+        "operationId": "deleteNote",
+        "tags": [
+          "Notes"
+        ],
+        "summary": "Delete a note",
+        "description": "Removes a note. The audit trail keeps its text.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          },
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the note.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "NT-55"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      }
+    },
+    "/claims/{claimId}/reserves": {
+      "get": {
+        "operationId": "listReserves",
+        "tags": [
+          "Reserves"
+        ],
+        "summary": "List reserves",
+        "description": "Returns the current reserves of a claim.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "description": "Results of this page.",
+                      "items": {
+                        "$ref": "#/components/schemas/Reserve"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Cursor of the next page, or null on the last page.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      },
+      "put": {
+        "operationId": "setReserve",
+        "tags": [
+          "Reserves"
+        ],
+        "summary": "Set a reserve",
+        "description": "Replaces the value of one reserve. Increases above the handler's limit wait for approval.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reserve"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReserveUpdate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/claims/{claimId}/parties": {
+      "get": {
+        "operationId": "listParties",
+        "tags": [
+          "Parties"
+        ],
+        "summary": "List parties",
+        "description": "Returns everyone involved in the claim.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "description": "Results of this page.",
+                      "items": {
+                        "$ref": "#/components/schemas/Party"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Cursor of the next page, or null on the last page.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      },
+      "post": {
+        "operationId": "addParty",
+        "tags": [
+          "Parties"
+        ],
+        "summary": "Add a party",
+        "description": "Adds a person or company to the claim.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Party"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartyCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/claims/{claimId}/parties/{partyId}": {
+      "delete": {
+        "operationId": "removeParty",
+        "tags": [
+          "Parties"
+        ],
+        "summary": "Remove a party",
+        "description": "Removes a party that has received no payments.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          },
+          {
+            "name": "partyId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the party.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "PTY-3"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      }
+    },
+    "/claims/{claimId}/documents": {
+      "get": {
+        "operationId": "listDocuments",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "List documents",
+        "description": "Returns the documents of a claim.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Cursor returned by the previous page. Leave it out to get the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Number of results in a page. The default is 50 and the maximum is 200.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "documentType",
+            "in": "query",
+            "description": "Only return documents of this type.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "photo",
+                "invoice",
+                "report",
+                "letter"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "description": "Results of this page.",
+                      "items": {
+                        "$ref": "#/components/schemas/Document"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Cursor of the next page, or null on the last page.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      },
+      "post": {
+        "operationId": "addDocument",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Register a document",
+        "description": "Attaches an uploaded file to the claim.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{documentId}": {
+      "get": {
+        "operationId": "getDocument",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Get a document",
+        "description": "Returns details of a document.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the document.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "DOC-31"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      },
+      "delete": {
+        "operationId": "deleteDocument",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Delete a document",
+        "description": "Deletes a document from its claim.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the document.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "DOC-31"
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "How the document is deleted. `bin` is the default and keeps the file for 30 days so it can be restored. `shred` erases the file at once and cannot be undone.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      }
+    },
+    "/payments": {
+      "get": {
+        "operationId": "listPayments",
+        "tags": [
+          "Payments"
+        ],
+        "summary": "List payments",
+        "description": "Returns payments across all claims.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Cursor returned by the previous page. Leave it out to get the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Number of results in a page. The default is 50 and the maximum is 200.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "minAmount",
+            "in": "query",
+            "description": "Lowest amount to include, in minor units of the payment currency (100 for 1 euro).",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only return payments in this state.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "approved",
+                "released",
+                "settled",
+                "stopped"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "description": "Results of this page.",
+                      "items": {
+                        "$ref": "#/components/schemas/Payment"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Cursor of the next page, or null on the last page.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      }
+    },
+    "/claims/{claimId}/payments": {
+      "post": {
+        "operationId": "createPayment",
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Create a payment",
+        "description": "Creates a draft payment on a claim.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payments/{paymentId}": {
+      "get": {
+        "operationId": "getPayment",
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Get a payment",
+        "description": "Returns one payment.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the payment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "PAY-9"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      }
+    },
+    "/payments/{paymentId}/approve": {
+      "post": {
+        "operationId": "approvePayment",
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Approve a payment",
+        "description": "Approves a draft payment. The person who created it cannot approve it.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the payment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "PAY-9"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      }
+    },
+    "/payments/{paymentId}/void": {
+      "post": {
+        "operationId": "voidPayment",
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Void a payment",
+        "description": "Stops a payment in state `draft` or `approved`. It fails once the payment has been released to the bank. For a released payment use `POST /payments/{paymentId}/reversal`.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the payment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "PAY-9"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payments/{paymentId}/reversal": {
+      "post": {
+        "operationId": "reversePayment",
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Reverse a payment",
+        "description": "Asks the bank to stop a payment in state `released` that has not settled yet. For a settled payment use `POST /payments/{paymentId}/clawback`.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the payment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "PAY-9"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payments/{paymentId}/clawback": {
+      "post": {
+        "operationId": "clawBackPayment",
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Claw back a payment",
+        "description": "Asks the payee to return a payment in state `settled`.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the payment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "PAY-9"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/claims/{claimId}/assessments": {
+      "get": {
+        "operationId": "listAssessments",
+        "tags": [
+          "Assessments"
+        ],
+        "summary": "List assessments",
+        "description": "Returns the assessments of a claim.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "description": "Results of this page.",
+                      "items": {
+                        "$ref": "#/components/schemas/Assessment"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Cursor of the next page, or null on the last page.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      },
+      "post": {
+        "operationId": "bookAssessment",
+        "tags": [
+          "Assessments"
+        ],
+        "summary": "Book an assessment",
+        "description": "Books an assessor for the claim.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssessmentCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assessments/{assessmentId}": {
+      "delete": {
+        "operationId": "cancelAssessment",
+        "tags": [
+          "Assessments"
+        ],
+        "summary": "Cancel an assessment",
+        "description": "Cancels an appointment. Cancelling less than a day ahead costs a fee.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "assessmentId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the assessment.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ASM-4"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      }
+    },
+    "/claims/{claimId}/recoveries": {
+      "get": {
+        "operationId": "listRecoveries",
+        "tags": [
+          "Recoveries"
+        ],
+        "summary": "List recoveries",
+        "description": "Returns the recoveries of a claim.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "description": "Results of this page.",
+                      "items": {
+                        "$ref": "#/components/schemas/Recovery"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Cursor of the next page, or null on the last page.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      },
+      "post": {
+        "operationId": "openRecovery",
+        "tags": [
+          "Recoveries"
+        ],
+        "summary": "Open a recovery",
+        "description": "Starts to claim money back from another party.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recovery"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/adjusters": {
+      "get": {
+        "operationId": "listAdjusters",
+        "tags": [
+          "Adjusters"
+        ],
+        "summary": "List adjusters",
+        "description": "Returns adjusters who can take claims.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Cursor returned by the previous page. Leave it out to get the first page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Number of results in a page. The default is 50 and the maximum is 200.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "description": "Results of this page.",
+                      "items": {
+                        "$ref": "#/components/schemas/Adjuster"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Cursor of the next page, or null on the last page.",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      }
+    },
+    "/adjusters/{adjusterId}": {
+      "get": {
+        "operationId": "getAdjuster",
+        "tags": [
+          "Adjusters"
+        ],
+        "summary": "Get an adjuster",
+        "description": "Returns one adjuster.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "adjusterId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the adjuster.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ADJ-7"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Adjuster"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      }
+    },
+    "/policies/{policyNumber}": {
+      "get": {
+        "operationId": "getPolicy",
+        "tags": [
+          "Policies"
+        ],
+        "summary": "Get a policy",
+        "description": "Returns the part of a policy that claims handling needs.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "policyNumber",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the policy.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "TH-440912"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      }
+    },
+    "/claims/{claimId}/tasks": {
+      "post": {
+        "operationId": "createTask",
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Create a task",
+        "description": "Creates a task and places it in a work queue.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the claim.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLM-1001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tasks/{taskId}/complete": {
+      "post": {
+        "operationId": "completeTask",
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Complete a task",
+        "description": "Marks a task as finished.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "description": "Identifier of the task.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "TSK-12"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The request succeeded. The response has no content."
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      }
+    },
+    "/exports/payments": {
+      "get": {
+        "operationId": "exportPayments",
+        "tags": [
+          "Exports"
+        ],
+        "summary": "Export payments",
+        "description": "Creates a file with every payment booked in one accounting period.\n\nEvery call is written to the audit trail with the identity from the access token. Calls are limited to 20 a second for each client.",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "description": "Accounting period, written as the financial year and a period number, such as `2025-P07`. The financial year starts in April and is named after the calendar year in which it starts, so `P01` is April and `P12` is March.",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded and the response holds the result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid. Correct it before sending it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_failed",
+                  "message": "The request is not valid. Correct it before sending it again.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "The access token is missing or has expired.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token does not grant access to this claim portfolio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "forbidden",
+                  "message": "The token does not grant access to this claim portfolio.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "The resource does not exist or was removed.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "rate_limited",
+                  "message": "Too many requests. Wait for the number of seconds in the Retry-After header.",
+                  "traceId": "a41f0c77"
+                }
+              }
+            }
+          }
+        },
+        "x-owner-team": "claims-platform",
+        "x-audit-level": "full"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Short-lived access token."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "description": "Problem details returned for every failed request.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable error code.",
+            "example": "validation_failed"
+          },
+          "message": {
+            "type": "string",
+            "description": "Explanation for developers. Do not show it to customers.",
+            "example": "The request body is not valid."
+          },
+          "traceId": {
+            "type": "string",
+            "description": "Identifier to quote when contacting support.",
+            "example": "a41f0c77"
+          },
+          "fields": {
+            "type": "array",
+            "description": "Fields that failed validation.",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "amount"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "Claim": {
+        "type": "object",
+        "description": "A claim made under a policy.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier of the claim.",
+            "example": "CLM-1001"
+          },
+          "policyNumber": {
+            "type": "string",
+            "description": "Policy the claim is made under.",
+            "example": "TH-440912"
+          },
+          "status": {
+            "type": "string",
+            "description": "Current status code of the claim."
+          },
+          "lossDate": {
+            "type": "string",
+            "description": "Calendar date on which the loss happened.",
+            "format": "date",
+            "example": "2027-01-14"
+          },
+          "causeCode": {
+            "type": "string",
+            "description": "Four-digit cause of loss. Motor: `1100` collision, `1210` glass only (windscreen or window), `1300` theft, `1450` vandalism. Property: `2100` escape of water, `2200` fire, `2310` storm, `2400` burglary. Liability: `3100` bodily injury, `3200` third-party property."
+          },
+          "priority": {
+            "type": "integer",
+            "description": "Handling priority from 1 to 5. Level 1 is routine and level 5 is the most urgent. Levels 4 and 5 notify the team lead.",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 currency of the claim. It is fixed when the claim is created.",
+            "example": "EUR"
+          },
+          "reserveTotal": {
+            "type": "integer",
+            "description": "Sum of all open reserves. Amount in minor units of the claim currency, so 1 euro is written as 100. Fractions are rejected."
+          },
+          "adjusterId": {
+            "type": "string",
+            "description": "Adjuster who handles the claim, or null while it waits for assignment.",
+            "nullable": true,
+            "example": "ADJ-7"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Time the claim was registered, in UTC.",
+            "format": "date-time",
+            "example": "2027-01-15T08:30:00Z"
+          }
+        }
+      },
+      "ClaimCreate": {
+        "type": "object",
+        "description": "Details needed to register a claim. The currency is taken from the policy.",
+        "properties": {
+          "policyNumber": {
+            "type": "string",
+            "description": "Policy the claim is made under. It must be in force on the loss date.",
+            "example": "TH-440912"
+          },
+          "lossDate": {
+            "type": "string",
+            "description": "Calendar date on which the loss happened.",
+            "format": "date",
+            "example": "2027-01-14"
+          },
+          "causeCode": {
+            "type": "string",
+            "description": "Four-digit cause of loss. Motor: `1100` collision, `1210` glass only (windscreen or window), `1300` theft, `1450` vandalism. Property: `2100` escape of water, `2200` fire, `2310` storm, `2400` burglary. Liability: `3100` bodily injury, `3200` third-party property."
+          },
+          "description": {
+            "type": "string",
+            "description": "Free text written by the person reporting the loss."
+          }
+        },
+        "required": [
+          "policyNumber",
+          "lossDate",
+          "causeCode"
+        ]
+      },
+      "ClaimUpdate": {
+        "type": "object",
+        "description": "Fields of a claim that can be changed directly. Fields left out keep their value.",
+        "properties": {
+          "priority": {
+            "type": "integer",
+            "description": "Handling priority from 1 to 5. Level 1 is routine and level 5 is the most urgent. Levels 4 and 5 notify the team lead.",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "description": {
+            "type": "string",
+            "description": "Free text written by the person reporting the loss."
+          }
+        }
+      },
+      "CloseRequest": {
+        "type": "object",
+        "description": "Closes a claim.",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "description": "Final outcome of the claim.",
+            "enum": [
+              "settled",
+              "withdrawn",
+              "denied"
+            ]
+          },
+          "comment": {
+            "type": "string",
+            "description": "Comment stored in the audit trail."
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "ReopenRequest": {
+        "type": "object",
+        "description": "Reopens a closed claim.",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why the claim is reopened."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "MergeRequest": {
+        "type": "object",
+        "description": "Merges the claim in the path into another claim.",
+        "properties": {
+          "targetClaimId": {
+            "type": "string",
+            "description": "Claim that remains after the merge.",
+            "example": "CLM-1002"
+          }
+        },
+        "required": [
+          "targetClaimId"
+        ]
+      },
+      "AdjusterAssignment": {
+        "type": "object",
+        "description": "Assigns an adjuster.",
+        "properties": {
+          "adjusterId": {
+            "type": "string",
+            "description": "Adjuster who takes over the claim.",
+            "example": "ADJ-7"
+          }
+        },
+        "required": [
+          "adjusterId"
+        ]
+      },
+      "Note": {
+        "type": "object",
+        "description": "A note on a claim.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier of the note.",
+            "example": "NT-55"
+          },
+          "text": {
+            "type": "string",
+            "description": "Content of the note, in plain text."
+          },
+          "visibility": {
+            "type": "string",
+            "description": "Who can read the note.",
+            "enum": [
+              "internal",
+              "customer",
+              "partner"
+            ]
+          }
+        }
+      },
+      "NoteCreate": {
+        "type": "object",
+        "description": "A new note.",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Content of the note, in plain text."
+          },
+          "visibility": {
+            "type": "string",
+            "description": "Who can read the note.",
+            "enum": [
+              "internal",
+              "customer",
+              "partner"
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "visibility"
+        ]
+      },
+      "ReserveUpdate": {
+        "type": "object",
+        "description": "Sets one reserve of the claim. The previous value is kept in the reserve history.",
+        "properties": {
+          "reserveType": {
+            "type": "string",
+            "description": "Which reserve is set.",
+            "enum": [
+              "indemnity",
+              "expense",
+              "legal"
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "description": "Amount in minor units of the claim currency, so 1 euro is written as 100. Fractions are rejected."
+          }
+        },
+        "required": [
+          "reserveType",
+          "amount"
+        ]
+      },
+      "Reserve": {
+        "type": "object",
+        "description": "Money set aside for a claim.",
+        "properties": {
+          "reserveType": {
+            "type": "string",
+            "description": "Which reserve this is.",
+            "enum": [
+              "indemnity",
+              "expense",
+              "legal"
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "description": "Amount in minor units of the claim currency, so 1 euro is written as 100. Fractions are rejected."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "Time of the last change, in UTC.",
+            "format": "date-time"
+          }
+        }
+      },
+      "Payment": {
+        "type": "object",
+        "description": "A payment made on a claim.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier of the payment.",
+            "example": "PAY-9"
+          },
+          "claimId": {
+            "type": "string",
+            "description": "Identifier of the claim.",
+            "example": "CLM-1001"
+          },
+          "payeeId": {
+            "type": "string",
+            "description": "Party that receives the money.",
+            "example": "PTY-3"
+          },
+          "amount": {
+            "type": "integer",
+            "description": "Amount in minor units of the claim currency, so 1 euro is written as 100. Fractions are rejected."
+          },
+          "method": {
+            "type": "string",
+            "description": "Payment rail. `BT` bank transfer, `CQ` cheque, `CD` refund to card, `RP` direct payment to the repairer. Bank transfer needs a verified account on the payee."
+          },
+          "state": {
+            "type": "string",
+            "description": "State of the payment.",
+            "enum": [
+              "draft",
+              "approved",
+              "released",
+              "settled",
+              "stopped"
+            ]
+          }
+        }
+      },
+      "PaymentCreate": {
+        "type": "object",
+        "description": "A new payment. It starts as a draft and needs approval before release.",
+        "properties": {
+          "payeeId": {
+            "type": "string",
+            "description": "Party that receives the money. The party must already be on the claim.",
+            "example": "PTY-3"
+          },
+          "amount": {
+            "type": "integer",
+            "description": "Amount in minor units of the claim currency, so 1 euro is written as 100. Fractions are rejected."
+          },
+          "method": {
+            "type": "string",
+            "description": "Payment rail. `BT` bank transfer, `CQ` cheque, `CD` refund to card, `RP` direct payment to the repairer. Bank transfer needs a verified account on the payee."
+          },
+          "reference": {
+            "type": "string",
+            "description": "Text shown on the payee's statement, up to 35 characters."
+          }
+        },
+        "required": [
+          "payeeId",
+          "amount",
+          "method"
+        ]
+      },
+      "Party": {
+        "type": "object",
+        "description": "A person or company involved in a claim.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier of the party.",
+            "example": "PTY-3"
+          },
+          "name": {
+            "type": "string",
+            "description": "Full name or company name.",
+            "example": "Ana Petrov"
+          },
+          "role": {
+            "type": "string",
+            "description": "Role in the claim.",
+            "enum": [
+              "insured",
+              "claimant",
+              "witness",
+              "repairer",
+              "insurer"
+            ]
+          }
+        }
+      },
+      "PartyCreate": {
+        "type": "object",
+        "description": "A new party.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Full name or company name."
+          },
+          "role": {
+            "type": "string",
+            "description": "Role in the claim.",
+            "enum": [
+              "insured",
+              "claimant",
+              "witness",
+              "repairer",
+              "insurer"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "role"
+        ]
+      },
+      "Document": {
+        "type": "object",
+        "description": "A file attached to a claim.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier of the document.",
+            "example": "DOC-31"
+          },
+          "documentType": {
+            "type": "string",
+            "description": "Type of document.",
+            "enum": [
+              "photo",
+              "invoice",
+              "report",
+              "letter"
+            ]
+          },
+          "fileName": {
+            "type": "string",
+            "description": "Original name of the file.",
+            "example": "front.jpg"
+          }
+        }
+      },
+      "DocumentCreate": {
+        "type": "object",
+        "description": "Registers a document that was uploaded with a signed link.",
+        "properties": {
+          "uploadId": {
+            "type": "string",
+            "description": "Identifier returned by the upload service."
+          },
+          "documentType": {
+            "type": "string",
+            "description": "Type of document.",
+            "enum": [
+              "photo",
+              "invoice",
+              "report",
+              "letter"
+            ]
+          }
+        },
+        "required": [
+          "uploadId",
+          "documentType"
+        ]
+      },
+      "Liability": {
+        "type": "object",
+        "description": "Division of fault between the parties.",
+        "properties": {
+          "insuredShare": {
+            "type": "integer",
+            "description": "Share of fault carried by the insured, in basis points from 0 to 10000. A value of 10000 means the insured is fully at fault.",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "insuredShare"
+        ]
+      },
+      "AssessmentCreate": {
+        "type": "object",
+        "description": "Books an assessment of the damage.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "How the assessment is carried out: `V` site visit, `R` remote by video, `D` desk review of documents."
+          },
+          "slot": {
+            "type": "string",
+            "description": "Start of the appointment in the local time of the loss location, written as `YYYY-MM-DDTHH:mm`. Do not send seconds or a UTC offset. Slots start on the hour and half hour."
+          },
+          "instructions": {
+            "type": "string",
+            "description": "Instructions for the assessor."
+          }
+        },
+        "required": [
+          "kind",
+          "slot"
+        ]
+      },
+      "Assessment": {
+        "type": "object",
+        "description": "An assessment of the damage.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier of the assessment.",
+            "example": "ASM-4"
+          },
+          "kind": {
+            "type": "string",
+            "description": "How the assessment is carried out: `V` site visit, `R` remote by video, `D` desk review of documents."
+          },
+          "slot": {
+            "type": "string",
+            "description": "Start of the appointment in the local time of the loss location, written as `YYYY-MM-DDTHH:mm`. Do not send seconds or a UTC offset. Slots start on the hour and half hour."
+          },
+          "state": {
+            "type": "string",
+            "description": "State of the appointment.",
+            "enum": [
+              "booked",
+              "done",
+              "missed"
+            ]
+          }
+        }
+      },
+      "RecoveryCreate": {
+        "type": "object",
+        "description": "Opens a recovery, which is money the insurer claims back.",
+        "properties": {
+          "counterpartyId": {
+            "type": "string",
+            "description": "Party or company the money is claimed from.",
+            "example": "PTY-8"
+          },
+          "basis": {
+            "type": "string",
+            "description": "Legal basis for the recovery. `SUB` subrogation against the party at fault, `SAL` salvage, `RI` reinsurance, `CTB` contribution from another insurer."
+          },
+          "amount": {
+            "type": "integer",
+            "description": "Amount in minor units of the claim currency, so 1 euro is written as 100. Fractions are rejected."
+          }
+        },
+        "required": [
+          "counterpartyId",
+          "basis",
+          "amount"
+        ]
+      },
+      "Recovery": {
+        "type": "object",
+        "description": "Money the insurer claims back.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier of the recovery.",
+            "example": "REC-2"
+          },
+          "counterpartyId": {
+            "type": "string",
+            "description": "Party or company the money is claimed from."
+          },
+          "basis": {
+            "type": "string",
+            "description": "Legal basis for the recovery. `SUB` subrogation against the party at fault, `SAL` salvage, `RI` reinsurance, `CTB` contribution from another insurer."
+          },
+          "amount": {
+            "type": "integer",
+            "description": "Amount in minor units of the claim currency, so 1 euro is written as 100. Fractions are rejected."
+          }
+        }
+      },
+      "TaskCreate": {
+        "type": "object",
+        "description": "A task for the claims team.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Short title of the task."
+          },
+          "queue": {
+            "type": "string",
+            "description": "Work queue that receives the task. `Q10` first notification, `Q20` motor, `Q30` property, `Q70` large loss, `Q90` special investigations."
+          }
+        },
+        "required": [
+          "title",
+          "queue"
+        ]
+      },
+      "Task": {
+        "type": "object",
+        "description": "A task for the claims team.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier of the task.",
+            "example": "TSK-12"
+          },
+          "title": {
+            "type": "string",
+            "description": "Short title of the task."
+          },
+          "queue": {
+            "type": "string",
+            "description": "Work queue that receives the task. `Q10` first notification, `Q20` motor, `Q30` property, `Q70` large loss, `Q90` special investigations."
+          },
+          "done": {
+            "type": "boolean",
+            "description": "Whether the task is finished."
+          }
+        }
+      },
+      "Adjuster": {
+        "type": "object",
+        "description": "An employee or contractor who handles claims.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier of the adjuster.",
+            "example": "ADJ-7"
+          },
+          "name": {
+            "type": "string",
+            "description": "Full name."
+          },
+          "openClaims": {
+            "type": "integer",
+            "description": "Number of open claims assigned to the adjuster."
+          }
+        }
+      },
+      "Policy": {
+        "type": "object",
+        "description": "A policy, as far as claims handling needs it.",
+        "properties": {
+          "policyNumber": {
+            "type": "string",
+            "description": "Number of the policy.",
+            "example": "TH-440912"
+          },
+          "product": {
+            "type": "string",
+            "description": "Product name."
+          },
+          "inForce": {
+            "type": "boolean",
+            "description": "Whether cover is active today."
+          }
+        }
+      },
+      "ReasonRequest": {
+        "type": "object",
+        "description": "Reason for stopping a payment.",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Reason stored in the audit trail."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "Export": {
+        "type": "object",
+        "description": "A finished export.",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Signed link to a CSV file. It works for 15 minutes."
+          },
+          "rows": {
+            "type": "integer",
+            "description": "Number of rows in the file."
+          }
+        }
+      }
+    }
+  }
+}

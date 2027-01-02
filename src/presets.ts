@@ -4,10 +4,13 @@ export const PRESET_NAMES: readonly Preset[] = ['max', 'balanced', 'min'];
 
 type PresetOptions = Required<Omit<MinificationOptions, 'preset' | 'validate'>>;
 
+// Descriptions often hold rules that appear nowhere else in a specification,
+// such as units, code lists and date formats. No preset removes them: that
+// takes an explicit keepDescriptions of `schema-only` or `none`.
 const PRESETS: Record<Preset, PresetOptions> = {
   max: {
     keepExamples: false,
-    keepDescriptions: 'none',
+    keepDescriptions: 'compact',
     keepSummaries: false,
     keepTags: false,
     removeDeprecated: true,
@@ -20,7 +23,7 @@ const PRESETS: Record<Preset, PresetOptions> = {
   },
   balanced: {
     keepExamples: false,
-    keepDescriptions: 'schema-only',
+    keepDescriptions: 'compact',
     keepSummaries: false,
     keepTags: false,
     removeDeprecated: true,
